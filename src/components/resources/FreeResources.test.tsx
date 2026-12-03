@@ -58,6 +58,23 @@ describe('FreeResources readability', () => {
       expect(script).toHaveClass('font-script-inline');
       expect(script.className).not.toMatch(/text-(lg|xl|2xl|\[)/);
     }
+    // The script words on the cards are 2px bigger than the shared 1.25em.
+    expect(screen.getByText(trevorCard.textScript)).toHaveClass('[--script-inline-boost:2px]');
+  });
+
+  it('sizes each card to its own content instead of the tallest card in the row', async () => {
+    window.localStorage.setItem(REGION_STORAGE_KEY, 'us');
+    vi.mocked(getDocs).mockResolvedValue({
+      docs: [{ id: 'us', data: () => ({ region: 'US', isActive: true, name: 'US line', url: 'https://us.example.org' }) }],
+    } as never);
+    renderResponsive(<FreeResources />, BREAKPOINTS.lg);
+
+    const featured = screen.getByRole('heading', { name: trevorCard.heading }).closest('div.rounded-\\[32px\\]')!;
+    expect(featured.parentElement).toHaveClass('items-start');
+    expect(featured.parentElement).not.toHaveClass('items-stretch');
+    const grid = (await screen.findByRole('heading', { name: 'US line' })).closest('ul')!;
+    expect(grid).toHaveClass('items-start');
+    expect(grid.innerHTML).not.toMatch(/mt-auto|flex-1/);
   });
 
   it('puts every resource on its own light card with underlined, high-contrast links', async () => {

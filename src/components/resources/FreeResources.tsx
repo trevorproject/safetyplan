@@ -13,11 +13,11 @@ import { pickText, toAppRegion, useResources } from '../../hooks/useResources';
 // links are underlined in a purple that passes AA on the card (7.85:1 / 6.28:1).
 const CARD_CLASS =
   'flex w-full flex-col overflow-hidden rounded-[32px] bg-white text-brand-ink shadow-lg ring-1 ring-black/5 dark:bg-neutral-900 dark:text-white dark:ring-white/10';
-const CARD_BODY_CLASS = 'flex w-full flex-1 flex-col items-start gap-6 p-6 lg:p-8';
+const CARD_BODY_CLASS = 'flex w-full flex-col items-start gap-6 p-6 lg:p-8';
 const CARD_HEADING_CLASS = 'text-xl font-medium leading-[140%] tracking-[0.01em] sm:text-2xl lg:text-[28px]';
 const CARD_TEXT_CLASS = 'text-lg leading-[160%] text-brand-ink/90 dark:text-white/85';
 const CARD_LINK_CLASS =
-  'mt-auto inline-flex items-center gap-2 rounded text-lg font-semibold leading-[160%] text-brand-purple-dark underline decoration-2 underline-offset-4 transition hover:decoration-transparent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-purple-dark dark:text-brand-purple-light dark:focus-visible:outline-brand-purple-light';
+  'inline-flex items-center gap-2 rounded text-lg font-semibold leading-[160%] text-brand-purple-dark underline decoration-2 underline-offset-4 transition hover:decoration-transparent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-purple-dark dark:text-brand-purple-light dark:focus-visible:outline-brand-purple-light';
 
 export function FreeResources() {
   const { freeResourcesContent, lifelineCard, trevorCard } = useResourcesContent();
@@ -40,7 +40,8 @@ export function FreeResources() {
           </div>
         </div>
 
-        <div className="flex w-full flex-col items-stretch gap-8 lg:flex-row">
+        {/* items-start: each card is only as tall as its own content. */}
+        <div className="flex w-full flex-col items-start gap-8 lg:flex-row">
           <div className={`${CARD_CLASS} max-w-[608px] flex-1 lg:max-w-none`}>
             <img
               src={learnTogetherIllustration}
@@ -52,7 +53,8 @@ export function FreeResources() {
               <div className="flex flex-col items-start gap-4">
                 <h3 className={CARD_HEADING_CLASS}>{trevorCard.heading}</h3>
                 <p className={CARD_TEXT_CLASS}>
-                  <span className="font-script-inline">{trevorCard.textScript}</span> {trevorCard.textRest}
+                  <span className="font-script-inline [--script-inline-boost:2px]">{trevorCard.textScript}</span>{' '}
+                  {trevorCard.textRest}
                 </p>
               </div>
               <SmartLink to={trevorCard.action.to} className={CARD_LINK_CLASS}>
@@ -88,7 +90,7 @@ export function FreeResources() {
         {/* The user's region first, then the international fallback (already
             sorted that way by useResources). */}
         {resources.length > 0 && (
-          <ul className="grid w-full grid-cols-1 gap-8 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid w-full grid-cols-1 items-start gap-8 sm:grid-cols-2 xl:grid-cols-3">
             {resources.map((resource) => {
               const phoneRegion = toAppRegion(resource.region);
               const name = pickText(resource.name, language);
@@ -109,8 +111,7 @@ export function FreeResources() {
                       <h3 className={`w-full text-center ${CARD_HEADING_CLASS}`}>{name}</h3>
                       {description && <p className={CARD_TEXT_CLASS}>{description}</p>}
                     </div>
-                    {/* mt-auto keeps the actions at the bottom of every card in a row. */}
-                    <div className="mt-auto flex flex-col items-start gap-3">
+                    <div className="flex flex-col items-start gap-3">
                       {resource.url && (
                         <SmartLink to={resource.url} className={CARD_LINK_CLASS}>
                           {lifelineCard.action.label}
