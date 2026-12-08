@@ -24,12 +24,12 @@
 }
 
 /* Script words inside regular text. Caveat's x-height (0.40em) is much smaller than
-   Manrope's (0.54em), so at the same font-size it looks tiny; 1.25em evens them out.
+   Manrope's (0.54em), so at the same font-size it looks tiny; 1.45em evens them out.
    Being relative to the surrounding text, it scales with it at every breakpoint.
    --script-inline-boost adds a fixed extra size where a spot needs it (resource cards). */
 @utility font-script-inline {
   font-family: var(--font-script);
-  font-size: calc(1.25em + var(--script-inline-boost, 0px));
+  font-size: calc(1.45em + var(--script-inline-boost, 0px));
   font-weight: 400;
   line-height: 1;
 }

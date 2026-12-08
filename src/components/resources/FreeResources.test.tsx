@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { getDocs } from 'firebase/firestore';
 import { REGION_STORAGE_KEY } from '../../context/region';
 import { LANGUAGE_STORAGE_KEY } from '../../context/language';
@@ -35,7 +35,7 @@ describe('FreeResources responsiveness', () => {
     const { container } = renderResponsive(<FreeResources />, BREAKPOINTS.xs);
     const imgs = container.querySelectorAll('img');
     expect(imgs.length).toBe(2);
-    imgs.forEach((img) => expect(img.className).toMatch(/w-full/));
+    imgs.forEach((img) => expect(img).toHaveClass('w-full', 'h-[200px]', 'sm:h-[240px]', 'object-cover'));
     expectResponsiveHorizontalPadding(container);
     expectHasMaxWidthContainer(container);
     expectResponsiveBaseline(container);
@@ -58,7 +58,7 @@ describe('FreeResources readability', () => {
       expect(script).toHaveClass('font-script-inline');
       expect(script.className).not.toMatch(/text-(lg|xl|2xl|\[)/);
     }
-    // The script words on the cards are 2px bigger than the shared 1.25em.
+    // The script words on the cards are 2px bigger than the shared 1.45em.
     expect(screen.getByText(trevorCard.textScript)).toHaveClass('[--script-inline-boost:2px]');
   });
 
@@ -168,9 +168,17 @@ describe('FreeResources region resources', () => {
     expect(description.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(link).toHaveAttribute('href', 'https://example.com/mx-hotline');
 
-    // A resource without an image still renders, just without the picture.
+    // A resource without an image still renders, with a decorative placeholder of the same height.
     const other = screen.getByRole('heading', { name: 'Línea sin imagen' }).closest('li')!;
-    expect(other.querySelector('img')).toBeNull();
+    expect(within(other).queryByRole('img')).toBeNull();
+    const placeholder = within(other).getByTestId('resource-image-placeholder');
+    expect(placeholder.querySelector('img')).toHaveAttribute('alt', '');
+
+    // Every card image area has the same fixed height, whatever the picture's proportions.
+    for (const area of [image, placeholder]) {
+      expect(area).toHaveClass('h-[200px]', 'sm:h-[240px]', 'object-cover');
+      expect(area.className).not.toMatch(/aspect-|h-auto/);
+    }
 
     const grid = card.closest('ul')!;
     expect(grid).toHaveClass('grid-cols-1', 'sm:grid-cols-2', 'xl:grid-cols-3');

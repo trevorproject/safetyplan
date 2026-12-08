@@ -1,5 +1,6 @@
 import lifelineImage from '../../assets/988.webp';
 import learnTogetherIllustration from '../../assets/TTP_BrandIllustrations_LearnTogether_Horizontal.webp';
+import trevorAvatar from '../../assets/ttp_logo_avatar_ko.webp';
 import { SmartLink } from '../welcome/SmartLink';
 import { ChevronRightIcon } from '../welcome/icons';
 import { useResourcesContent } from '../../data/resourcesContent';
@@ -13,6 +14,9 @@ import { pickText, toAppRegion, useResources } from '../../hooks/useResources';
 // links are underlined in a purple that passes AA on the card (7.85:1 / 6.28:1).
 const CARD_CLASS =
   'flex w-full flex-col overflow-hidden rounded-[32px] bg-white text-brand-ink shadow-lg ring-1 ring-black/5 dark:bg-neutral-900 dark:text-white dark:ring-white/10';
+// Every card image has the same height, whatever the picture's own proportions, so
+// the cards line up; object-cover crops the rest (the 988 logo stays whole at all widths).
+const CARD_IMAGE_CLASS = 'h-[200px] w-full object-cover sm:h-[240px]';
 const CARD_BODY_CLASS = 'flex w-full flex-col items-start gap-6 p-6 lg:p-8';
 const CARD_HEADING_CLASS = 'text-xl font-medium leading-[140%] tracking-[0.01em] sm:text-2xl lg:text-[28px]';
 const CARD_TEXT_CLASS = 'text-lg leading-[160%] text-brand-ink/90 dark:text-white/85';
@@ -46,7 +50,7 @@ export function FreeResources() {
             <img
               src={learnTogetherIllustration}
               alt={freeResourcesContent.learnTogetherImageAlt}
-              className="h-[240px] w-full object-cover sm:h-[320px] lg:h-[405px]"
+              className={CARD_IMAGE_CLASS}
               loading="lazy"
             />
             <div className={CARD_BODY_CLASS}>
@@ -70,7 +74,7 @@ export function FreeResources() {
               <img
                 src={lifelineImage}
                 alt={lifelineCard.imageAlt}
-                className="h-[189px] w-full object-cover"
+                className={CARD_IMAGE_CLASS}
                 loading="lazy"
               />
               <div className={CARD_BODY_CLASS}>
@@ -97,14 +101,22 @@ export function FreeResources() {
               const description = pickText(resource.description, language);
               return (
                 <li key={resource.id} className={CARD_CLASS}>
-                  {resource.imageUrl && (
+                  {resource.imageUrl ? (
                     <img
                       src={resource.imageUrl}
                       alt={name}
                       width={608}
                       height={405}
-                      className="aspect-[608/405] h-auto w-full object-cover"
+                      className={CARD_IMAGE_CLASS}
                     />
+                  ) : (
+                    // Same height as an image, so a resource without one doesn't get a much shorter card.
+                    <div
+                      data-testid="resource-image-placeholder"
+                      className={`${CARD_IMAGE_CLASS} flex items-center justify-center bg-brand-purple-light`}
+                    >
+                      <img src={trevorAvatar} alt="" aria-hidden="true" className="h-20 w-20" loading="lazy" />
+                    </div>
                   )}
                   <div className={CARD_BODY_CLASS}>
                     <div className="flex w-full flex-col items-start gap-4">
