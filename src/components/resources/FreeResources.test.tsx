@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { getDocs } from 'firebase/firestore';
 import { REGION_STORAGE_KEY } from '../../context/region';
 import { LANGUAGE_STORAGE_KEY } from '../../context/language';
@@ -35,10 +35,63 @@ describe('FreeResources responsiveness', () => {
     const { container } = renderResponsive(<FreeResources />, BREAKPOINTS.xs);
     const imgs = container.querySelectorAll('img');
     expect(imgs.length).toBe(2);
-    imgs.forEach((img) => expect(img.className).toMatch(/w-full/));
+    imgs.forEach((img) => expect(img).toHaveClass('w-full', 'h-[200px]', 'sm:h-[240px]', 'object-cover'));
     expectResponsiveHorizontalPadding(container);
     expectHasMaxWidthContainer(container);
     expectResponsiveBaseline(container);
+  });
+});
+
+describe('FreeResources readability', () => {
+  it('uses white text on the purple section instead of black', () => {
+    renderResponsive(<FreeResources />, BREAKPOINTS.lg);
+    const heading = screen.getByRole('heading', { name: freeResourcesContent.heading });
+    expect(heading).toHaveClass('text-white');
+    expect(heading).not.toHaveClass('text-black');
+    expect(screen.getByText(freeResourcesContent.textScript).closest('p')).toHaveClass('text-white');
+  });
+
+  it('sizes the script words relative to the text around them', () => {
+    renderResponsive(<FreeResources />, BREAKPOINTS.lg);
+    for (const text of [freeResourcesContent.textScript, trevorCard.textScript]) {
+      const script = screen.getByText(text);
+      expect(script).toHaveClass('font-script-inline');
+      expect(script.className).not.toMatch(/text-(lg|xl|2xl|\[)/);
+    }
+    // The script words on the cards are 2px bigger than the shared 1.45em.
+    expect(screen.getByText(trevorCard.textScript)).toHaveClass('[--script-inline-boost:2px]');
+  });
+
+  it('sizes each card to its own content instead of the tallest card in the row', async () => {
+    window.localStorage.setItem(REGION_STORAGE_KEY, 'us');
+    vi.mocked(getDocs).mockResolvedValue({
+      docs: [{ id: 'us', data: () => ({ region: 'US', isActive: true, name: 'US line', url: 'https://us.example.org' }) }],
+    } as never);
+    renderResponsive(<FreeResources />, BREAKPOINTS.lg);
+
+    const featured = screen.getByRole('heading', { name: trevorCard.heading }).closest('div.rounded-\\[32px\\]')!;
+    expect(featured.parentElement).toHaveClass('items-start');
+    expect(featured.parentElement).not.toHaveClass('items-stretch');
+    const grid = (await screen.findByRole('heading', { name: 'US line' })).closest('ul')!;
+    expect(grid).toHaveClass('items-start');
+    expect(grid.innerHTML).not.toMatch(/mt-auto|flex-1/);
+  });
+
+  it('puts every resource on its own light card with underlined, high-contrast links', async () => {
+    window.localStorage.setItem(REGION_STORAGE_KEY, 'us');
+    vi.mocked(getDocs).mockResolvedValue({
+      docs: [{ id: 'us', data: () => ({ region: 'US', isActive: true, name: 'US line', url: 'https://us.example.org' }) }],
+    } as never);
+    renderResponsive(<FreeResources />, BREAKPOINTS.lg);
+
+    const headings = [trevorCard.heading, lifelineCard.heading, 'US line'];
+    await screen.findByRole('heading', { name: 'US line' });
+    for (const name of headings) {
+      const card = screen.getByRole('heading', { name }).closest('div.rounded-\\[32px\\], li')!;
+      expect(card, `card for ${name}`).toHaveClass('bg-white', 'text-brand-ink', 'dark:bg-neutral-900');
+      const link = card.querySelector('a')!;
+      expect(link).toHaveClass('underline', 'text-brand-purple-dark', 'dark:text-brand-purple-light');
+    }
   });
 });
 
@@ -115,9 +168,17 @@ describe('FreeResources region resources', () => {
     expect(description.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(link).toHaveAttribute('href', 'https://example.com/mx-hotline');
 
-    // A resource without an image still renders, just without the picture.
+    // A resource without an image still renders, with a decorative placeholder of the same height.
     const other = screen.getByRole('heading', { name: 'Línea sin imagen' }).closest('li')!;
-    expect(other.querySelector('img')).toBeNull();
+    expect(within(other).queryByRole('img')).toBeNull();
+    const placeholder = within(other).getByTestId('resource-image-placeholder');
+    expect(placeholder.querySelector('img')).toHaveAttribute('alt', '');
+
+    // Every card image area has the same fixed height, whatever the picture's proportions.
+    for (const area of [image, placeholder]) {
+      expect(area).toHaveClass('h-[200px]', 'sm:h-[240px]', 'object-cover');
+      expect(area.className).not.toMatch(/aspect-|h-auto/);
+    }
 
     const grid = card.closest('ul')!;
     expect(grid).toHaveClass('grid-cols-1', 'sm:grid-cols-2', 'xl:grid-cols-3');
