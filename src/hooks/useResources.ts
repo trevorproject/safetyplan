@@ -56,7 +56,8 @@ function isHttpsUrl(value: unknown): value is string {
   return typeof value === 'string' && value.startsWith('https://');
 }
 
-const PHONE_PATTERN = /^\+?[\d\s().-]{3,}$/;
+/** Phone numbers: digits, spaces and `+ ( ) . -`. Also used by the admin page. */
+export const PHONE_PATTERN = /^\+?[\d\s().-]{3,}$/;
 
 /**
  * Turns a Firestore document into a resource, or `null` when it can't be used:

@@ -1,6 +1,9 @@
 
+import { useMemo } from 'react';
 import { useLanguage } from '../context/language';
 import type { Region } from '../context/region';
+import { useSiteConfig } from '../context/siteConfig';
+import { applyTextOverrides } from '../lib/siteConfig';
 
 export const navLinks = [
   { label: 'Home', to: '/' },
@@ -143,7 +146,41 @@ const es: typeof en = {
   footerNavAriaLabel: 'Pie de página',
 };
 
+/** The main page texts written in the code, per language. */
+export const welcomeContentByLanguage = { en, es };
+
+/**
+ * The parts of the home page admins can change from the admin page: the intro,
+ * the photo section and the features section. The navbar, the footer and the
+ * region names always come from the code.
+ */
+export const EDITABLE_WELCOME_SECTIONS = ['introContent', 'heroContent', 'featureContent'] as const;
+
+/** The editable sections of the home page texts in one language (what the admin page lists). */
+export function editableWelcomeContent(language: keyof typeof welcomeContentByLanguage) {
+  const content = welcomeContentByLanguage[language];
+  return Object.fromEntries(EDITABLE_WELCOME_SECTIONS.map((section) => [section, content[section]]));
+}
+
+/** Whether a text path (e.g. `heroContent.cta.label`) belongs to a section admins can change. */
+export function isEditableWelcomePath(path: string): boolean {
+  return EDITABLE_WELCOME_SECTIONS.some((section) => path.startsWith(`${section}.`));
+}
+
+/** Only the changes to editable sections, so a change saved to any other text is never shown. */
+function editableOverrides(overrides: Record<string, string> | undefined) {
+  if (!overrides) return undefined;
+  return Object.fromEntries(Object.entries(overrides).filter(([path]) => isEditableWelcomePath(path)));
+}
+
+/**
+ * The main page texts (navbar, welcome sections, footer) in the active
+ * language, with the changes admins saved for the intro, photo and features
+ * sections put in. Routes, URLs and codes (`to`, `code`) always come from the code.
+ */
 export function useWelcomeContent() {
   const { language } = useLanguage();
-  return language === 'es' ? es : en;
+  const { texts } = useSiteConfig();
+  const overrides = texts[language];
+  return useMemo(() => applyTextOverrides(welcomeContentByLanguage[language], editableOverrides(overrides)), [language, overrides]);
 }

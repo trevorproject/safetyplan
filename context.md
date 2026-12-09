@@ -9,7 +9,7 @@ This project is being built as a frontend-first experience with a simple, browse
 - accessibility and readability
 - clear, supportive guidance
 - a calm mobile-first experience
-- content that can be updated by authorized admins without a database
+- content (main page texts, crisis resources, wizard questions) that authorized admins can update from the admin page, stored in Firestore
 - crisis resources that match the user's region, read from a Firestore database (see "Region identification for resources (MPI-216)")
 
 ## Core Values
@@ -26,10 +26,10 @@ This project is being built as a frontend-first experience with a simple, browse
 - Routing: React Router
 - Persistence:
   - safety plan data: sessionStorage
-  - admin configuration: localStorage
+  - admin configuration: Firestore (`siteConfig`, `resources`), cached in localStorage for visitors
 - Hosting target: Vercel
-- Backend: not required for the first version; admin content is edited directly in the browser through a password-protected page
-- Database: Firebase Firestore, read-only from the app, only for the region crisis resources. Configured in [firebase.ts](src/firebase.ts) from `VITE_FIREBASE_*` env vars (`.env`, see "Firebase setup"); security rules in [firestore.rules](firestore.rules); Firebase Analytics is intentionally **not** initialised
+- Backend: none of our own; admins sign in with Firebase Authentication and write to Firestore directly, protected by the security rules
+- Database: Firebase Firestore: visitors only read (crisis resources and the site configuration); admins write. Configured in [firebase.ts](src/firebase.ts) from `VITE_FIREBASE_*` env vars (`.env`, see "Firebase setup"); security rules in [firestore.rules](firestore.rules); Firebase Analytics is intentionally **not** initialised
 
 ## Current Implementation Status
 The initial version now includes:
@@ -37,8 +37,8 @@ The initial version now includes:
 - a resources page with crisis support links and community resources
 - a six-step wizard for building a personalized safety plan
 - a completed plan view that can be printed
-- an admin configuration page with a simple shared password gate
-- browser-based persistence for the plan and editable content
+- an admin configuration page behind Firebase Authentication (see "Admin configuration page (MPI-218)")
+- browser-based persistence for the plan; editable content saved in Firestore
 - the whole site in English and Spanish, switchable at any time from the navbar (see "Multilanguage (English / Spanish)")
 - a region preference (United States / Mexico / Global) in the navbar, with regional date and phone formats (see "Localization (region: United States / Mexico / Global)")
 - crisis resources from Firestore filtered by that region, with international resources as a fallback (see "Region identification for resources (MPI-216)")
@@ -69,7 +69,7 @@ The wizard is structured as a six-step flow:
 
 UX expectations:
 - progress indicator throughout the flow
-- each list section (warning signs, coping, supports, environment) is answered in the user's own words in a list of input fields (one to start, `DEFAULT_ANSWER_FIELDS`). An "Add another …" button adds a field and each field can be removed (one always stays). The field placeholder and the add button text come from each step's `placeholder` and `addLabel` in [defaultConfig.ts](src/data/defaultConfig.ts). The preset options are shown underneath only as optional suggestion chips. A section can be continued with written entries, picked suggestions, or both. Entries are stored per section in `SafetyPlanData.answers` (one string per field) and are never translated on a language switch; picked suggestions still are
+- each list section (warning signs, coping, supports, environment) is answered in the user's own words in a list of input fields (one to start, `DEFAULT_ANSWER_FIELDS`). An "Add another …" button adds a field and each field can be removed (one always stays). The field placeholder and the add button text come from each step's `placeholder` and `addLabel` in [defaultConfig.ts](src/data/defaultConfig.ts). The preset options are shown underneath only as optional suggestion chips. A section can be continued with written entries, picked suggestions, or both. Entries are stored per question in `SafetyPlanData.answers[<question id>]` (one string per field) and are never translated on a language switch; picked suggestions still are
 - with more than one field, the user can rank their written entries (MPI-228, see "Ranking answers (MPI-228)")
 - the completed plan and the share text list each section as bullet points: the written entries in the order the user ranked them (blank fields skipped) followed by any picked suggestions
 - links into the wizard from anywhere except the navbar (welcome page CTAs, footer, "How the plan works" cards) use a hash (`/wizard#build-plan`, or `#<step id>` to open that step), which scrolls to the "Build your plan" form and moves focus to its heading. The navbar "Create plan" link has no hash and lands at the top of the page
@@ -95,22 +95,48 @@ Users put the written entries of a list section in order of what matters most to
 - layout (MPI-233): on wide screens (`lg`) the plan and the "A gentle reminder" card sit side by side in a grid, the card on the left and the plan with its buttons on the right. On smaller screens they stack, with the card after the plan at the bottom of the page. The card comes after the plan in the DOM (so screen readers and the mobile layout read the plan first) and is moved into the first column with `lg:col-start-1 lg:row-start-1`
 - the "print, save as PDF or share" text is a tooltip on an info icon next to "Keep it close to you and don't forget to ask for help if you need it" (`completedPlanHeroContent.tip` / `tipLabel`). The tooltip is the reusable [InfoTooltip](src/components/common/InfoTooltip.tsx): opens on mouse hover and on tap/click/Enter/Space, closes with Escape, a second click or a tap elsewhere, is announced through a polite live region, and is hidden when printing
 
-### 5. Admin Configuration Page
-- password-protected access for editing the app content
-- editable content for:
-  - app title and description
-  - welcome intro text
-  - resources list
-  - wizard step titles and guidance
+### 5. Admin Configuration Page (MPI-218)
+See "Admin configuration page (MPI-218)" below for how it works. In short, at `/admin` an admin signs in with their Firebase account and can:
+- change any text on the main page (home sections, navbar, footer) in English and Spanish
+- add, edit, deactivate and delete crisis resources for any region and language
+- add, edit, reorder and delete wizard questions
+- everything is saved to Firestore and shows for every visitor
 - designed to feel like part of the main website rather than a separate admin backend
+
+## Admin configuration page (MPI-218)
+
+### Access
+- Firebase Authentication with email and password ([useAdminAuth.ts](src/hooks/useAdminAuth.ts)). An account is an admin only if `admins/{uid}` exists in Firestore; the page checks it after sign-in and **the Firestore rules check it on every write**, so hiding the editor is not the only protection.
+- Admins are managed with `npm run add-admin -- person@example.org` ([scripts/addAdmin.cjs](scripts/addAdmin.cjs), uses `serviceAccountKey.json`). A new account gets a random password and the script prints a link where the person sets their own. `--remove` takes access away, `--list` lists admins.
+- One-time Firebase console setup: **Authentication → Sign-in method → Email/Password → Enable**, then deploy the rules (`npm run deploy:rules`).
+- The admin page and Firebase Auth are lazy-loaded ([App.tsx](src/App.tsx), [firebaseAuth.ts](src/firebaseAuth.ts)): visitors never download or start Firebase Auth.
+
+### Layout
+- Same look as the rest of the site ([AdminPage.tsx](src/pages/AdminPage.tsx)): `WelcomeNavbar` and `WelcomeFooter` (logos, orange bar), `font-body`, content on `brand-gray`, black-bordered `rounded-3xl` cards, `brand-purple` pill buttons and tabs, `brand-orange` for problems. Shared classes are in [adminStyles.ts](src/components/admin/adminStyles.ts). `/admin` no longer uses `AppShell` (which is now unused).
+- **Main card:** title, who is signed in, "Sign out", and the section tabs: Main page texts / Resources / Wizard questions.
+- **Under it, the scope tabs:** **Language** (English / Español) and **Region** (Global / United States / Mexico), plus a line saying what is being edited ("Editing the Spanish content for Mexico."). They start at the site language and Global. They only change what the editors show, not the site's own language or region (the navbar dropdowns still do that). All tab rows use [TabList.tsx](src/components/admin/TabList.tsx) (WAI-ARIA tabs: arrow keys, Home, End).
+- **Edits survive switching tabs.** Each editor keeps one draft for every language × region and all three editors stay mounted (hidden when not selected), so an admin can go through every combination and publish everything with one Save.
+
+### Regions: Global is the base
+Every region (`us`, `mx`) shows what it changed and otherwise falls back to Global; Global falls back to the code.
+- **Main page texts** ([MainTextsEditor.tsx](src/components/admin/MainTextsEditor.tsx)): only the home page's **intro, photo and features sections** (`EDITABLE_WELCOME_SECTIONS` in [welcomeContent.ts](src/data/welcomeContent.ts)); the navbar, footer and region names are not editable. One field per text, in the picked language. A change stored earlier for any other text is ignored by the site and dropped on the next save. In a region, an untouched field shows (and has as placeholder) the Global text, including unsaved Global edits. Only texts that differ from what the region would otherwise show are stored, in `siteConfig/content` as `{ texts: { global: { en: { "<path>": "text" }, es: {...} }, us: {...}, mx: {...} } }` (paths like `heroContent.cta.label`; the first version's `{ texts: { en, es } }` is read as Global). Badges say "Changed" (Global) or "Changed for Mexico", and the reset button is "Use original text" in Global, "Use Global text" in a region. Routes, URLs and codes are never editable. Visitors get `textsForRegion()`: the region's texts on top of Global's.
+- **Resources** ([ResourcesEditor.tsx](src/components/admin/ResourcesEditor.tsx), [adminResources.ts](src/lib/adminResources.ts)): the Region tab picks the list (`US`, `MX`, `GLOBAL`; inactive ones included); "Add resource" starts in that region (the form can still move it). The form edits name and description in the picked language and stays open with its changes when the tabs change. Same validation as `toRegionResource`; fields the form doesn't show (`type`, `hours`, `languages`) are kept; new ids are `<region>-<name>`. `npm run seed-resources` still **replaces** the documents listed in `scripts/resources.json`, overwriting admin edits to those.
+- **Wizard questions** ([QuestionsEditor.tsx](src/components/admin/QuestionsEditor.tsx)): Global's list is edited directly. A region shows "Mexico uses the Global questions" until the admin clicks "Customize questions for Mexico", which copies Global's list (from then on Global changes don't reach it); "Use the Global questions for Mexico" goes back. Each question's texts are edited in the picked language; type, order and suggestions count are shared (the hint shows the suggestion count per language). Saving writes only the regions that changed: `siteConfig/wizard` (Global), `siteConfig/wizard-us`, `siteConfig/wizard-mx` (`{ questions: WizardQuestion[] }`); a region going back to Global, or Global equal to the defaults ("Restore original questions"), deletes its document. `validateQuestions()` blocks saving with no questions, a title missing in a language (named in the message), or suggestion lists of different lengths. A new question's id comes from its English title. The info-icon explanations (`questionHelpContent` in `wizardContent.ts`) exist only for the original question ids.
+
+### How the site uses it
+- [SiteConfigContext.tsx](src/context/SiteConfigContext.tsx) (inside `RegionProvider` in [App.tsx](src/App.tsx)) reads `siteConfig/content` and the three wizard documents once, caches them in localStorage (`safety-plan-site-config`; public content, not user data), and gives every page the version for the visitor's region: `questionsForRegion()` (region → Global → `defaultQuestions`) and `textsForRegion()`. Unusable saved lists are ignored. The admin page pushes its saves into the same context, so changes show immediately.
+- `useWizardSteps()` ([siteConfig.ts](src/context/siteConfig.ts)) gives the questions in the active language; the wizard, the completed plan, the PDF and the .txt all use it. If a visitor changes region mid-wizard, the questions follow the new region; answers are kept by question id.
+
+### Plan data model (changed in MPI-218)
+`SafetyPlanData` is now keyed by question id instead of fixed fields: `answers[id]` (written entries), `selected[id]` (picked suggestions), `texts[id]` (free-text answers). `normalizePlan()` in [defaultConfig.ts](src/data/defaultConfig.ts) converts plans saved by older versions (`warningSigns`, `answers.warningSigns`, `message`…) when they are loaded. The completed plan shows one section per question in wizard order, headed by its `planLabel`; answers to deleted questions stay in the session but are not shown.
 
 ## Privacy and Data Model
 - No user accounts
 - No database storage for user plans
-- The only database is Firestore, and the app only **reads** public crisis resources from it; nothing about the user is sent or stored there
+- The only database is Firestore. Visitors only **read** public content from it (crisis resources, main page texts, wizard questions); nothing about the user is sent or stored there. Only admins, signed in with Firebase Authentication, write to it
 - No analytics or third-party trackers (Firebase Analytics is not used)
 - The safety plan is stored only in the browser session
-- Admin content is stored locally in the browser for the current prototype version
+- Admin content is stored in Firestore (`siteConfig`, `resources`); who is an admin is in `admins`
 - This is intentionally simple and privacy-preserving, not production-grade security
 
 ## Accessibility and Design Principles
@@ -159,7 +185,7 @@ export function useThingContent() {
 | `welcomeContent.ts` | navbar, footer, welcome page |
 | `resourcesContent.ts` | resources page, "Get help" tab of the accessibility panel |
 | `wizardContent.ts` | wizard page and its components |
-| `defaultConfig.ts` | wizard steps and options, resources list, admin defaults (`defaultConfig.en` / `defaultConfig.es`) |
+| `defaultConfig.ts` | default wizard questions (`defaultQuestions`, EN and ES in each question; admins can replace them), plan helpers |
 | `completedPlanContent.ts` | completed plan page |
 | `accessibilityContent.ts` | accessibility widget and panels |
 | `adminContent.ts` | admin page |
@@ -168,8 +194,8 @@ export function useThingContent() {
 
 ### Wizard answers and the language switch
 The plan stores the text of the options the user picked (e.g. `"Crying"`). So that answers are not left in the old language, `localizePlan()` in [defaultConfig.ts](src/data/defaultConfig.ts) translates them:
-- preset options are matched by their **position** in the step's option list, so `options[i]` in English must mean the same as `options[i]` in Spanish;
-- anything the user typed ("Other…") and the final free-text message are kept exactly as written;
+- preset options are matched by their **position** in the question's option list (the admins' version when there is one), so `options.en[i]` must mean the same as `options.es[i]`;
+- anything the user typed and the free-text answers are kept exactly as written;
 - the wizard re-translates its saved plan when the language changes, and the completed plan page translates on display.
 
 ### Adding or changing text
@@ -181,7 +207,7 @@ The plan stores the text of the options the user picked (e.g. `"Crying"`). So th
 1. Add the code to `Language` and `LANGUAGE_OPTIONS` in [language.ts](src/context/language.ts), and update the checks in `loadStoredLanguage()`.
 2. Add its title and description to `DOCUMENT_META` in [LanguageContext.tsx](src/context/LanguageContext.tsx).
 3. Add a translated object to each file in `src/data/` and return it from that file's hook.
-4. Add it to `AppConfig` in [app.ts](src/types/app.ts) and to `defaultConfig`.
+4. Add it to every question in `defaultQuestions` ([defaultConfig.ts](src/data/defaultConfig.ts)); `Localized<T>` in [app.ts](src/types/app.ts) then requires it everywhere, and the admin page shows a column for it.
 5. Add the language to the tests (see "Multilanguage tests" below).
 
 ## Localization (region: United States / Mexico / Global)
@@ -253,7 +279,7 @@ Pending (needs user decisions before building): which IP geolocation service to 
 - **Web config via env vars.** [firebase.ts](src/firebase.ts) reads `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID` and `VITE_FIREBASE_APP_ID` (typed in [vite-env.d.ts](src/vite-env.d.ts)). Copy [.env.example](.env.example) to `.env` and fill it from Firebase Console → Project settings → Your apps. `.env` / `.env.*` are git-ignored; only `.env.example` is committed. On Vercel, set the same variables in the project's Environment Variables.
 - These values are **not secrets**: Vite embeds them in the built bundle, so anyone can read them from the live site. Keeping them out of the repo just avoids publishing the project's details in the open-source code; the data is protected by the rules below. Restrict the API key to the site's domains in Google Cloud → APIs & Services → Credentials.
 - If any variable is missing, `db` is `null`, an error is logged, and `useResources` reports an error: the page still renders the static Trevor (and 988 in the US) cards instead of crashing.
-- **Security rules** live in [firestore.rules](firestore.rules) (wired in [firebase.json](firebase.json)): anyone can read `resources` documents whose `isActive` is `true` (so queries must filter `isActive == true`, as `useResources` does); no writes from the browser; every other path is closed. The seed scripts use the Admin SDK, which bypasses the rules.
+- **Security rules** live in [firestore.rules](firestore.rules) (wired in [firebase.json](firebase.json)): anyone can read `resources` documents whose `isActive` is `true` (so queries must filter `isActive == true`, as `useResources` does) and the `siteConfig` documents (`content`, `wizard`, `wizard-us`, `wizard-mx`). Admins (`admins/{uid}` exists) can read every resource and create, update (shape-checked) and delete resources and the `siteConfig` documents (`content`, `wizard`, `wizard-us`, `wizard-mx`). A signed-in user can read only their own `admins` entry; `admins` is never written from the browser. Every other path is closed. The scripts use the Admin SDK, which bypasses the rules. **Deploy the rules after merging this**, or admin saves will be rejected.
 - **Deploying the rules:** install the Firebase CLI (`npm install -g firebase-tools`), `firebase login`, then `firebase use --add` once to pick the project (writes `.firebaserc`, git-ignored), and run `npm run deploy:rules` (`firebase deploy --only firestore:rules`).
 
 ### Firestore data model

@@ -1,11 +1,5 @@
 
 import { useLanguage } from '../context/language';
-import type { PlanListField } from '../types/app';
-
-interface FinishedPlanSection {
-  field: PlanListField;
-  label: string;
-}
 
 export const completedPlanHeroContent = {
   headingLead: 'Here is ',
@@ -22,9 +16,8 @@ export const reminderCardContent = {
   action: { label: 'Crisis Resources', to: '/resources' },
 };
 
+// The plan's section headings are each wizard question's `planLabel` (src/data/defaultConfig.ts, editable on the admin page).
 export const finishedPlanContent: {
-  sections: FinishedPlanSection[];
-  notesLabel: string;
   printLabel: string;
   shareLabel: string;
   shareSubject: string;
@@ -40,13 +33,6 @@ export const finishedPlanContent: {
     fileName: string;
   };
 } = {
-  sections: [
-    { field: 'warningSigns', label: 'Warning Signs' },
-    { field: 'copingStrategies', label: 'Coping Strategies' },
-    { field: 'supports', label: 'Support' },
-    { field: 'environment', label: 'Safe Environment' },
-  ],
-  notesLabel: 'Notes',
   printLabel: 'Print',
   shareLabel: 'Share',
   shareSubject: 'My Safety Plan',
@@ -80,13 +66,6 @@ const es: typeof en = {
     action: { label: 'Recursos de crisis', to: '/resources' },
   },
   finishedPlanContent: {
-    sections: [
-      { field: 'warningSigns', label: 'Señales de alerta' },
-      { field: 'copingStrategies', label: 'Estrategias de afrontamiento' },
-      { field: 'supports', label: 'Apoyo' },
-      { field: 'environment', label: 'Entorno seguro' },
-    ],
-    notesLabel: 'Notas',
     printLabel: 'Imprimir',
     shareLabel: 'Compartir',
     shareSubject: 'Mi plan de seguridad',

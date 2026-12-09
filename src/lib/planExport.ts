@@ -1,46 +1,54 @@
 import { writtenAnswers } from '../data/defaultConfig';
 import type { useCompletedPlanContent } from '../data/completedPlanContent';
-import type { PlanListField, SafetyPlanData } from '../types/app';
+import type { QuestionType, SafetyPlanData, WizardStepConfig } from '../types/app';
 
 export type CompletedPlanContent = ReturnType<typeof useCompletedPlanContent>;
 export type FinishedPlanContent = CompletedPlanContent['finishedPlanContent'];
 
 export interface PlanSection {
-  field: PlanListField;
+  /** The question's id. */
+  id: string;
   label: string;
+  /** `list` sections are bullet points; a `text` section is the user's own paragraph(s), in `items[0]`. */
+  type: QuestionType;
   items: string[];
 }
 
 export type DownloadFormat = 'pdf' | 'txt';
 
-/** What the user wrote comes first in each section, then the suggestions they picked; empty sections are left out. */
-export function planSectionsFor(plan: SafetyPlanData | null, sections: FinishedPlanContent['sections']): PlanSection[] {
+/**
+ * One section per wizard question, in the wizard's order. In a list section
+ * what the user wrote comes first, then the suggestions they picked; empty
+ * sections are left out.
+ */
+export function planSectionsFor(plan: SafetyPlanData | null, steps: WizardStepConfig[]): PlanSection[] {
   if (!plan) return [];
-  return sections
-    .map((section) => ({ ...section, items: [...writtenAnswers(plan, section.field), ...plan[section.field]] }))
+  return steps
+    .map((step) => {
+      const text = (plan.texts[step.id] ?? '').trim();
+      const items = step.type === 'list' ? [...writtenAnswers(plan, step.id), ...(plan.selected[step.id] ?? [])] : text ? [text] : [];
+      return { id: step.id, label: step.planLabel, type: step.type, items };
+    })
     .filter((section) => section.items.length > 0);
 }
 
 /** The plan as plain text: the body of the share message and of the .txt download. */
-export function buildPlanText(plan: SafetyPlanData | null, finishedPlanContent: FinishedPlanContent) {
+export function buildPlanText(plan: SafetyPlanData | null, finishedPlanContent: FinishedPlanContent, steps: WizardStepConfig[]) {
   if (!plan) return '';
   const lines = [finishedPlanContent.shareSubject, ''];
-  for (const { label, items } of planSectionsFor(plan, finishedPlanContent.sections)) {
-    lines.push(`${label}:`, ...items.map((item) => `- ${item}`), '');
+  for (const { label, type, items } of planSectionsFor(plan, steps)) {
+    lines.push(`${label}:`, ...(type === 'list' ? items.map((item) => `- ${item}`) : items), '');
   }
-  if (plan.message.trim()) {
-    lines.push(`${finishedPlanContent.notesLabel}:`, plan.message.trim());
-  }
-  return lines.join('\n');
+  return lines.join('\n').trimEnd();
 }
 
 /**
  * The .txt download: the plan plus the crisis reminder from the plan page.
  * Starts with a byte-order mark so Notepad and phone viewers read accents correctly.
  */
-export function buildPlanTextFile(plan: SafetyPlanData, content: CompletedPlanContent) {
+export function buildPlanTextFile(plan: SafetyPlanData, content: CompletedPlanContent, steps: WizardStepConfig[]) {
   const { reminderCardContent } = content;
-  const text = [buildPlanText(plan, content.finishedPlanContent).trimEnd(), '', reminderCardContent.heading, reminderCardContent.body, ''].join('\n');
+  const text = [buildPlanText(plan, content.finishedPlanContent, steps), '', reminderCardContent.heading, reminderCardContent.body, ''].join('\n');
   return new Blob(['﻿', text], { type: 'text/plain;charset=utf-8' });
 }
 
@@ -64,12 +72,18 @@ export function saveFile(blob: Blob, fileName: string) {
  * the embedded fonts) is only loaded the first time someone asks for a PDF.
  * Throws if anything goes wrong so the page can offer a retry.
  */
-export async function downloadPlan(format: DownloadFormat, plan: SafetyPlanData, content: CompletedPlanContent, language: string) {
+export async function downloadPlan(
+  format: DownloadFormat,
+  plan: SafetyPlanData,
+  content: CompletedPlanContent,
+  language: string,
+  steps: WizardStepConfig[],
+) {
   const { fileName } = content.finishedPlanContent.download;
   if (format === 'pdf') {
     const { buildPlanPdf } = await import('./planPdf');
-    saveFile(await buildPlanPdf(plan, content, language), `${fileName}.pdf`);
+    saveFile(await buildPlanPdf(plan, content, language, steps), `${fileName}.pdf`);
   } else {
-    saveFile(buildPlanTextFile(plan, content), `${fileName}.txt`);
+    saveFile(buildPlanTextFile(plan, content, steps), `${fileName}.txt`);
   }
 }

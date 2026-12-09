@@ -6,7 +6,7 @@ import { useAccessibilityContent } from './accessibilityContent';
 import { useAdminContent } from './adminContent';
 import { useAppShellContent } from './appShellContent';
 import { useCompletedPlanContent } from './completedPlanContent';
-import { useDefaultConfig } from './defaultConfig';
+import { useWizardSteps } from '../context/siteConfig';
 import { useResourcesContent } from './resourcesContent';
 import { useThemeToggleContent } from './themeToggleContent';
 import { useWelcomeContent } from './welcomeContent';
@@ -23,7 +23,7 @@ const CONTENT_HOOKS: Record<string, () => unknown> = {
   adminContent: useAdminContent,
   appShellContent: useAppShellContent,
   completedPlanContent: useCompletedPlanContent,
-  defaultConfig: useDefaultConfig,
+  wizardSteps: useWizardSteps,
   resourcesContent: useResourcesContent,
   themeToggleContent: useThemeToggleContent,
   welcomeContent: useWelcomeContent,
@@ -98,11 +98,13 @@ describe.each(Object.entries(CONTENT_HOOKS))('%s', (_name, hook) => {
 });
 
 describe('language-specific formatting', () => {
-  it('formats the admin summary in the active language', () => {
+  it('formats the admin messages in the active language', () => {
     const en = contentIn(useAdminContent, 'en') as ReturnType<typeof useAdminContent>;
     const es = contentIn(useAdminContent, 'es') as ReturnType<typeof useAdminContent>;
-    expect(en.summary(4, 5)).toBe('4 resources • 5 wizard steps');
-    expect(es.summary(4, 5)).toBe('4 recursos • 5 pasos del asistente');
+    expect(en.questions.questionHeading(2, 'Coping')).toBe('Question 2: Coping');
+    expect(es.questions.questionHeading(2, 'Afrontamiento')).toBe('Pregunta 2: Afrontamiento');
+    expect(en.resources.editLabel('Hotline')).toBe('Edit Hotline');
+    expect(es.resources.editLabel('Línea')).toBe('Editar Línea');
   });
 
   it('keeps the intro heading emphasis inside the heading, so it can be split and styled', () => {

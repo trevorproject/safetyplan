@@ -12,6 +12,7 @@ import { clearPlan, loadPlan } from '../lib/storage';
 import { useCompletedPlanContent } from '../data/completedPlanContent';
 import { localizePlan } from '../data/defaultConfig';
 import { useLanguage } from '../context/language';
+import { useSiteConfig, useWizardSteps } from '../context/siteConfig';
 import { buildPlanText, downloadPlan, planSectionsFor, type DownloadFormat } from '../lib/planExport';
 
 type DownloadState = { status: 'idle' } | { status: 'pending' | 'error'; format: DownloadFormat };
@@ -24,16 +25,17 @@ const SHARE_ENABLED = true;
 export function CompletedPlanPage() {
   const { language } = useLanguage();
   const storedPlan = loadPlan();
-  const plan = storedPlan && localizePlan(storedPlan, language);
+  const { questions } = useSiteConfig();
+  const steps = useWizardSteps();
+  const plan = storedPlan && localizePlan(storedPlan, language, questions);
   const content = useCompletedPlanContent();
   const { completedPlanHeroContent, reminderCardContent, finishedPlanContent } = content;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const planTitleId = useId();
   const formatsId = useId();
   // What the user wrote comes first in each section, then the suggestions they picked.
-  const planSections = planSectionsFor(plan, finishedPlanContent.sections);
-  const notes = plan?.message.trim();
-  const hasPlan = planSections.length > 0 || Boolean(notes);
+  const planSections = planSectionsFor(plan, steps);
+  const hasPlan = planSections.length > 0;
   const [formatsOpen, setFormatsOpen] = useState(false);
   const [download, setDownload] = useState<DownloadState>({ status: 'idle' });
   const navigate = useNavigate();
@@ -60,7 +62,7 @@ export function CompletedPlanPage() {
     if (!plan) return;
     setDownload({ status: 'pending', format });
     try {
-      await downloadPlan(format, plan, content, language);
+      await downloadPlan(format, plan, content, language, steps);
       setDownload({ status: 'idle' });
       setFormatsOpen(false);
     } catch {
@@ -69,7 +71,7 @@ export function CompletedPlanPage() {
   };
 
   const handleShare = async () => {
-    const text = buildPlanText(plan, finishedPlanContent);
+    const text = buildPlanText(plan, finishedPlanContent, steps);
     if (navigator.share) {
       try {
         await navigator.share({ title: finishedPlanContent.shareSubject, text });
@@ -131,24 +133,24 @@ export function CompletedPlanPage() {
                   {finishedPlanContent.shareSubject}
                 </h2>
                 <div className="flex flex-col divide-y divide-black/10 dark:divide-white/10">
-                  {planSections.map(({ field, label, items }) => (
-                    <div key={field} className="flex flex-col gap-2 py-5 first:pt-0 last:pb-0">
-                      <h3 className="text-lg font-medium text-black break-after-avoid dark:text-white">{label}</h3>
-                      <ul className="list-disc space-y-1 pl-5 text-base text-black marker:text-brand-purple dark:text-white/80 dark:marker:text-brand-purple-light print:marker:text-[#6b6b6b]">
-                        {items.map((item, index) => (
-                          <li key={`${index}-${item}`} className="break-words break-inside-avoid">
-                            {item}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-
-                  {notes && (
-                    <div className="flex flex-col gap-2 py-5 first:pt-0 last:pb-0">
-                      <h3 className="text-lg font-medium text-black dark:text-white">{finishedPlanContent.notesLabel}</h3>
-                      <p className="whitespace-pre-line break-words text-base leading-[160%] text-black dark:text-white/80">{notes}</p>
-                    </div>
+                  {planSections.map(({ id, label, type, items }) =>
+                    type === 'list' ? (
+                      <div key={id} className="flex flex-col gap-2 py-5 first:pt-0 last:pb-0">
+                        <h3 className="text-lg font-medium text-black break-after-avoid dark:text-white">{label}</h3>
+                        <ul className="list-disc space-y-1 pl-5 text-base text-black marker:text-brand-purple dark:text-white/80 dark:marker:text-brand-purple-light print:marker:text-[#6b6b6b]">
+                          {items.map((item, index) => (
+                            <li key={`${index}-${item}`} className="break-words break-inside-avoid">
+                              {item}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <div key={id} className="flex flex-col gap-2 py-5 first:pt-0 last:pb-0">
+                        <h3 className="text-lg font-medium text-black break-after-avoid dark:text-white">{label}</h3>
+                        <p className="whitespace-pre-line break-words text-base leading-[160%] text-black dark:text-white/80">{items[0]}</p>
+                      </div>
+                    ),
                   )}
                 </div>
               </article>

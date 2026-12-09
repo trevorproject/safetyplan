@@ -5,7 +5,7 @@ import caveatUrl from '../assets/fonts/Caveat-Regular.ttf?url';
 // A black PNG of the one-line logo, cropped to the artwork: jsPDF can't read WebP, and the printed page uses the same file.
 import trevorLogoUrl from '../assets/ttp_logo_oneline_black.png?url';
 import { planSectionsFor, type CompletedPlanContent } from './planExport';
-import type { SafetyPlanData } from '../types/app';
+import type { SafetyPlanData, WizardStepConfig } from '../types/app';
 
 // The PDF mirrors the printed completed plan page: the black logo, the "Here is your plan" heading,
 // the plan inside a rounded black-bordered card with gray bullets, and a
@@ -57,7 +57,12 @@ function loadAssets() {
   return assetCache;
 }
 
-export async function buildPlanPdf(plan: SafetyPlanData, content: CompletedPlanContent, language: string): Promise<Blob> {
+export async function buildPlanPdf(
+  plan: SafetyPlanData,
+  content: CompletedPlanContent,
+  language: string,
+  steps: WizardStepConfig[],
+): Promise<Blob> {
   const { completedPlanHeroContent: hero, finishedPlanContent, reminderCardContent: reminder } = content;
   const { fonts, logo } = await loadAssets();
 
@@ -134,11 +139,11 @@ export async function buildPlanPdf(plan: SafetyPlanData, content: CompletedPlanC
   doc.text(finishedPlanContent.shareSubject, innerX, y);
   y += 22;
 
-  const blocks: { heading: string; paragraphs: string[]; bullets: boolean }[] = planSectionsFor(plan, finishedPlanContent.sections).map(
-    ({ label, items }) => ({ heading: label, paragraphs: items, bullets: true }),
+  const blocks: { heading: string; paragraphs: string[]; bullets: boolean }[] = planSectionsFor(plan, steps).map(({ label, type, items }) =>
+    type === 'list'
+      ? { heading: label, paragraphs: items, bullets: true }
+      : { heading: label, paragraphs: items.join('\n').split('\n'), bullets: false },
   );
-  const notes = plan.message.trim();
-  if (notes) blocks.push({ heading: finishedPlanContent.notesLabel, paragraphs: notes.split('\n'), bullets: false });
 
   const bulletIndent = 16;
   blocks.forEach(({ heading, paragraphs, bullets }, index) => {

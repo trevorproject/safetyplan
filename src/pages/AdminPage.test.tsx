@@ -1,14 +1,17 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { deleteDoc, getDocs, setDoc } from 'firebase/firestore';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { AdminPage } from './AdminPage';
-import { defaultConfig } from '../data/defaultConfig';
+import { SiteConfigProvider } from '../context/SiteConfigContext';
+import { defaultQuestions } from '../data/defaultConfig';
+import { heroContent } from '../data/welcomeContent';
 import { LANGUAGE_STORAGE_KEY } from '../context/language';
+import { signInAs } from '../test/firebaseAuth';
 import {
   atEachBreakpoint,
   renderResponsive,
-  getClassSet,
-  expectAdaptsAt,
   expectHasMaxWidthContainer,
   expectResponsiveBaseline,
   BREAKPOINTS,
@@ -18,89 +21,431 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-async function unlock() {
-  const user = userEvent.setup();
-  await user.type(screen.getByPlaceholderText('Password'), defaultConfig.adminPassword);
-  await user.click(screen.getByRole('button', { name: 'Unlock editor' }));
-  return user;
+/** The document a `setDoc` call wrote, by its path (e.g. `siteConfig/wizard`). */
+function written(path: string) {
+  const call = vi.mocked(setDoc).mock.calls.find(([ref]) => (ref as unknown as { path: string }).path === path);
+  return call?.[1] as Record<string, unknown> | undefined;
 }
 
-describe('AdminPage responsiveness', () => {
-  it('renders the password gate, centered and overflow-safe, at every screen width', () => {
+const writtenPaths = () => vi.mocked(setDoc).mock.calls.map(([ref]) => (ref as unknown as { path: string }).path);
+
+/** Opens the editor as an admin; `docs` are Firestore documents that already exist (e.g. saved questions). */
+async function openAsAdmin({ width = BREAKPOINTS.lg as number, docs = {} as Record<string, unknown> } = {}) {
+  signInAs('admin@example.org', { docs });
+  const result = renderResponsive(
+    <SiteConfigProvider>
+      <AdminPage />
+    </SiteConfigProvider>,
+    width,
+  );
+  await screen.findByRole('tablist', { name: 'What to edit' });
+  return { ...result, user: userEvent.setup() };
+}
+
+const visiblePanel = () => screen.getByRole('tabpanel');
+
+async function pick(user: ReturnType<typeof userEvent.setup>, group: 'What to edit' | 'Language' | 'Region', name: string) {
+  await user.click(within(screen.getByRole('tablist', { name: group })).getByRole('tab', { name }));
+}
+
+describe('AdminPage sign-in', () => {
+  it('renders the sign-in form with the site navbar and footer, overflow-safe at every screen width', () => {
     atEachBreakpoint(<AdminPage />, ({ container, width }) => {
-      expect(screen.getByPlaceholderText('Password'), `gate missing at ${width}px`).toBeInTheDocument();
+      expect(screen.getByLabelText('Email'), `form missing at ${width}px`).toBeInTheDocument();
+      expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+      expect(screen.getAllByAltText('The Trevor Project').length).toBeGreaterThan(0);
+      expect(screen.getByRole('navigation', { name: 'Footer' })).toBeInTheDocument();
+      expect(container.firstElementChild).toHaveClass('font-body');
       expectHasMaxWidthContainer(container);
       expectResponsiveBaseline(container);
     });
   });
 
-  it('lays the editor out in one column on mobile and two from lg once unlocked', async () => {
-    const { container } = renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    await unlock();
-    expect(screen.getByRole('heading', { name: 'General content' })).toBeInTheDocument();
-    const classes = getClassSet(container);
-    expect(classes.has('lg:grid-cols-2')).toBe(true);
-    expect(classes.has('sm:flex-row')).toBe(true);
-    expectAdaptsAt(container, ['sm', 'lg']);
+  it('shows the sign-in form in Spanish', () => {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'es');
+    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
+    expect(screen.getByRole('heading', { name: 'Configuración del administrador' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeInTheDocument();
   });
 
-  it('keeps the unlocked editor overflow-safe on the narrowest phone', async () => {
-    const { container } = renderResponsive(<AdminPage />, BREAKPOINTS.xs);
-    await unlock();
+  it('signs in with Firebase using the email and password typed', async () => {
+    const user = userEvent.setup();
+    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
+    await user.type(screen.getByLabelText('Email'), ' admin@example.org ');
+    await user.type(screen.getByLabelText('Password'), 'secret-pass');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(signInWithEmailAndPassword).toHaveBeenCalledWith(expect.anything(), 'admin@example.org', 'secret-pass');
+  });
+
+  it('explains a wrong email or password without saying which one', async () => {
+    vi.mocked(signInWithEmailAndPassword).mockRejectedValueOnce({ code: 'auth/invalid-credential' });
+    const user = userEvent.setup();
+    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
+    await user.type(screen.getByLabelText('Email'), 'admin@example.org');
+    await user.type(screen.getByLabelText('Password'), 'wrong');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The email or password is not correct.');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  });
+
+  it('keeps the editor closed for an account that is not in the admins list', async () => {
+    signInAs('visitor@example.org', { admin: false });
+    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
+    expect(await screen.findByRole('alert')).toHaveTextContent('visitor@example.org is signed in but is not an admin');
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+
+  it('opens the editor for an admin, who can sign out', async () => {
+    const { user } = await openAsAdmin();
+    expect(screen.getByText('Signed in as admin@example.org')).toBeInTheDocument();
+    const sections = within(screen.getByRole('tablist', { name: 'What to edit' })).getAllByRole('tab');
+    expect(sections.map((tab) => tab.textContent)).toEqual(['Main page texts', 'Resources', 'Wizard questions']);
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(signOut).toHaveBeenCalled();
+  });
+
+  it('keeps the editor overflow-safe on the narrowest phone', async () => {
+    const { container } = await openAsAdmin({ width: BREAKPOINTS.xs });
     expectResponsiveBaseline(container);
   });
 });
 
-describe('AdminPage languages', () => {
-  it('shows the password gate in Spanish', () => {
-    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'es');
-    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    expect(screen.getByRole('heading', { name: 'Configuración del administrador' })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Contraseña')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Desbloquear editor' })).toBeInTheDocument();
+describe('AdminPage tabs', () => {
+  it('offers a Language and a Region tab under the main card, starting with the site language and Global', async () => {
+    await openAsAdmin();
+    const languages = within(screen.getByRole('tablist', { name: 'Language' })).getAllByRole('tab');
+    const regions = within(screen.getByRole('tablist', { name: 'Region' })).getAllByRole('tab');
+    expect(languages.map((tab) => tab.textContent)).toEqual(['English', 'Español']);
+    expect(regions.map((tab) => tab.textContent)).toEqual(['Global', 'United States', 'Mexico']);
+    expect(languages[0]).toHaveAttribute('aria-selected', 'true');
+    expect(regions[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Editing the English content for Global.')).toBeInTheDocument();
   });
 
-  it('shows the editor labels and the Spanish content once unlocked in Spanish', async () => {
-    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'es');
-    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    const user = userEvent.setup();
-    await user.type(screen.getByPlaceholderText('Contraseña'), defaultConfig.adminPassword);
-    await user.click(screen.getByRole('button', { name: 'Desbloquear editor' }));
-
-    expect(screen.getByRole('heading', { name: 'Contenido general' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Pasos del asistente' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Agregar recurso' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Título de la app')).toHaveValue(defaultConfig.es.title);
-    expect(screen.getAllByRole('option', { name: 'Apoyo' }).length).toBeGreaterThan(0);
+  it('moves between tabs with the arrow keys', async () => {
+    const { user } = await openAsAdmin();
+    within(screen.getByRole('tablist', { name: 'Region' })).getByRole('tab', { name: 'Global' }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'United States' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'United States' })).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Mexico' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Editing the English content for Mexico.')).toBeInTheDocument();
   });
 
-  it('switches the editor between languages and edits each one separately', async () => {
-    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    const user = await unlock();
-    expect(screen.getByLabelText('App title')).toHaveValue(defaultConfig.en.title);
+  it('only changes what is being edited, not the language of the site', async () => {
+    const { user } = await openAsAdmin();
+    await pick(user, 'Language', 'Español');
+    expect(screen.getByRole('heading', { name: 'Admin configuration' })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('en');
+  });
+});
 
-    await user.click(screen.getByRole('button', { name: 'Español' }));
-    expect(screen.getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
-    const spanishTitle = screen.getByLabelText('Título de la app');
-    expect(spanishTitle).toHaveValue(defaultConfig.es.title);
+describe('AdminPage main page texts', () => {
+  const heading = () => within(visiblePanel()).getByLabelText('Photo section · Heading');
 
-    await user.clear(spanishTitle);
-    await user.type(spanishTitle, 'Mi plan');
-
-    await user.click(screen.getByRole('button', { name: 'English' }));
-    expect(screen.getByLabelText('App title')).toHaveValue(defaultConfig.en.title);
-
-    await user.click(screen.getByRole('button', { name: 'Español' }));
-    expect(screen.getByLabelText('Título de la app')).toHaveValue('Mi plan');
+  it('shows every main page text in the language picked, starting from the original', async () => {
+    const { user } = await openAsAdmin();
+    expect(heading()).toHaveValue(heroContent.heading);
+    await pick(user, 'Language', 'Español');
+    expect(heading()).toHaveValue('Planeemos juntos');
+    // Routes are not text: they can't be edited here.
+    expect(screen.queryByDisplayValue('/wizard#build-plan')).not.toBeInTheDocument();
   });
 
-  it('shows the content summary in the active language', async () => {
-    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    const user = await unlock();
-    const { resources, wizardSteps } = defaultConfig.en;
-    expect(screen.getByText(`${resources.length} resources • ${wizardSteps.length} wizard steps`)).toBeInTheDocument();
+  it('only offers the intro, photo and features sections', async () => {
+    await openAsAdmin();
+    const sections = within(visiblePanel()).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(sections).toEqual(['Intro section', 'Photo section', 'Features section']);
+    expect(within(visiblePanel()).queryByDisplayValue('Donate')).not.toBeInTheDocument();
+    expect(within(visiblePanel()).queryByDisplayValue('Privacy policy')).not.toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Español' }));
-    expect(screen.getByText(`${resources.length} recursos • ${wizardSteps.length} pasos del asistente`)).toBeInTheDocument();
+  it('drops a change saved earlier to a text that is no longer editable on the next save', async () => {
+    const { user } = await openAsAdmin({
+      docs: { 'siteConfig/content': { texts: { global: { en: { 'navActions.secondary.label': 'Give', 'heroContent.heading': 'Plan with us' } } } } },
+    });
+    await waitFor(() => expect(heading()).toHaveValue('Plan with us'));
+    expect(screen.getByRole('button', { name: 'Save texts' })).toBeDisabled();
+
+    await user.type(heading(), '!');
+    await user.click(screen.getByRole('button', { name: 'Save texts' }));
+    await waitFor(() => expect(written('siteConfig/content')).toBeDefined());
+    expect(written('siteConfig/content')?.texts).toEqual({ global: { en: { 'heroContent.heading': 'Plan with us!' } } });
+  });
+
+  it('keeps edits in each language while switching tabs, and saves only what changed', async () => {
+    const { user } = await openAsAdmin();
+    const save = screen.getByRole('button', { name: 'Save texts' });
+    expect(save).toBeDisabled();
+
+    await pick(user, 'Language', 'Español');
+    await user.clear(heading());
+    await user.type(heading(), 'Hagamos un plan');
+    expect(within(visiblePanel()).getByText('Changed')).toBeInTheDocument();
+
+    await pick(user, 'Language', 'English');
+    expect(heading()).toHaveValue(heroContent.heading);
+    await pick(user, 'Language', 'Español');
+    expect(heading()).toHaveValue('Hagamos un plan');
+
+    await user.click(save);
+    await waitFor(() => expect(written('siteConfig/content')).toBeDefined());
+    expect(written('siteConfig/content')?.texts).toEqual({ global: { es: { 'heroContent.heading': 'Hagamos un plan' } } });
+    expect(await screen.findByText('Saved. The site now shows your changes.')).toBeInTheDocument();
+  });
+
+  it('starts a region from the Global text and saves only what the region changes', async () => {
+    const { user } = await openAsAdmin();
+    await user.clear(heading());
+    await user.type(heading(), 'Plan with us');
+
+    await pick(user, 'Region', 'Mexico');
+    expect(heading()).toHaveValue('Plan with us');
+    expect(within(visiblePanel()).queryByText(/^Changed/)).not.toBeInTheDocument();
+    await user.clear(heading());
+    await user.type(heading(), 'Plan with us in Mexico');
+    expect(within(visiblePanel()).getByText('Changed for Mexico')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save texts' }));
+    await waitFor(() => expect(written('siteConfig/content')).toBeDefined());
+    expect(written('siteConfig/content')?.texts).toEqual({
+      global: { en: { 'heroContent.heading': 'Plan with us' } },
+      mx: { en: { 'heroContent.heading': 'Plan with us in Mexico' } },
+    });
+  });
+
+  it('puts the Global text back in a region, and the original text back in Global', async () => {
+    const { user } = await openAsAdmin({ docs: { 'siteConfig/content': { texts: { global: { en: { 'heroContent.heading': 'Plan with us' } } } } } });
+    await waitFor(() => expect(heading()).toHaveValue('Plan with us'));
+
+    await pick(user, 'Region', 'United States');
+    await user.type(heading(), '!');
+    await user.click(within(visiblePanel()).getByRole('button', { name: /Use Global text/ }));
+    expect(heading()).toHaveValue('Plan with us');
+
+    await pick(user, 'Region', 'Global');
+    await user.click(within(visiblePanel()).getByRole('button', { name: /Use original text/ }));
+    expect(heading()).toHaveValue(heroContent.heading);
+  });
+
+  it('says so when the texts could not be saved', async () => {
+    vi.mocked(setDoc).mockRejectedValueOnce(new Error('offline'));
+    const { user } = await openAsAdmin();
+    await user.type(heading(), '!');
+    await user.click(screen.getByRole('button', { name: 'Save texts' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not save your changes.');
+  });
+});
+
+describe('AdminPage resources', () => {
+  const stored = [
+    { id: 'mx-linea', data: () => ({ region: 'MX', isActive: true, order: 1, name: { es: 'Línea de la Vida' }, phone: '800 911 2000', hours: '24/7' }) },
+    { id: 'global-chat', data: () => ({ region: 'GLOBAL', isActive: false, name: 'Global Chat', url: 'https://chat.example.org' }) },
+  ];
+
+  async function openResources() {
+    vi.mocked(getDocs).mockResolvedValue({ docs: stored } as never);
+    const opened = await openAsAdmin();
+    await pick(opened.user, 'What to edit', 'Resources');
+    await within(visiblePanel()).findByText('Global Chat');
+    return opened;
+  }
+
+  it('lists the resources of the region picked, active or not', async () => {
+    const { user } = await openResources();
+    expect(within(visiblePanel()).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(visiblePanel()).getByText('Inactive')).toBeInTheDocument();
+
+    await pick(user, 'Region', 'Mexico');
+    expect(within(visiblePanel()).getByText('Línea de la Vida')).toBeInTheDocument();
+    expect(within(visiblePanel()).queryByText('Global Chat')).not.toBeInTheDocument();
+
+    await pick(user, 'Region', 'United States');
+    expect(within(visiblePanel()).getByText('There are no resources for United States yet.')).toBeInTheDocument();
+  });
+
+  it('edits the name in each language from the Language tabs and keeps the fields the form does not show', async () => {
+    const { user } = await openResources();
+    await pick(user, 'Region', 'Mexico');
+    await user.click(screen.getByRole('button', { name: 'Edit Línea de la Vida' }));
+    expect(screen.getByLabelText('Name (English)')).toHaveValue('');
+    await user.type(screen.getByLabelText('Name (English)'), 'Lifeline Mexico');
+
+    await pick(user, 'Language', 'Español');
+    expect(screen.getByLabelText('Name (Spanish)')).toHaveValue('Línea de la Vida');
+    await user.type(screen.getByLabelText('Description (Spanish)'), 'Atención 24 horas');
+    await user.click(screen.getByRole('button', { name: 'Save resource' }));
+
+    await waitFor(() => expect(written('resources/mx-linea')).toBeDefined());
+    expect(written('resources/mx-linea')).toEqual({
+      region: 'MX',
+      isActive: true,
+      order: 1,
+      name: { en: 'Lifeline Mexico', es: 'Línea de la Vida' },
+      description: { es: 'Atención 24 horas' },
+      phone: '800 911 2000',
+      hours: '24/7',
+    });
+  });
+
+  it('adds a resource to the region picked in the tabs', async () => {
+    const { user } = await openResources();
+    await pick(user, 'Region', 'United States');
+    await pick(user, 'Language', 'Español');
+    await user.click(screen.getByRole('button', { name: 'Add resource' }));
+    const form = screen.getByRole('heading', { name: 'New resource' }).closest('form')!;
+    expect(within(form).getByLabelText('Region')).toHaveValue('US');
+    await user.type(within(form).getByLabelText('Name (Spanish)'), 'Línea Nueva');
+    await user.type(within(form).getByLabelText('Website'), 'https://nueva.example.org');
+    await user.click(within(form).getByRole('button', { name: 'Save resource' }));
+
+    await waitFor(() => expect(written('resources/us-linea-nueva')).toBeDefined());
+    expect(written('resources/us-linea-nueva')).toEqual({
+      region: 'US',
+      isActive: true,
+      order: 99,
+      name: { es: 'Línea Nueva' },
+      url: 'https://nueva.example.org',
+    });
+    expect(within(visiblePanel()).getByText('Línea Nueva')).toBeInTheDocument();
+  });
+
+  it('refuses a resource visitors could not use', async () => {
+    const { user } = await openResources();
+    await user.click(screen.getByRole('button', { name: 'Add resource' }));
+    await user.type(screen.getByLabelText('Website'), 'http://insecure.example.org');
+    await user.click(screen.getByRole('button', { name: 'Save resource' }));
+    const alert = within(visiblePanel()).getByRole('alert');
+    expect(alert).toHaveTextContent('Add a name in at least one language.');
+    expect(alert).toHaveTextContent('The website must start with https://');
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  it('deletes a resource only after confirming', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const { user } = await openResources();
+    const button = screen.getByRole('button', { name: 'Delete Global Chat' });
+
+    await user.click(button);
+    expect(deleteDoc).not.toHaveBeenCalled();
+
+    await user.click(button);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(within(visiblePanel()).queryByText('Global Chat')).not.toBeInTheDocument());
+    expect(deleteDoc).toHaveBeenCalledWith({ path: 'resources/global-chat' });
+  });
+});
+
+describe('AdminPage wizard questions', () => {
+  async function openQuestions(docs: Record<string, unknown> = {}) {
+    const opened = await openAsAdmin({ docs });
+    await pick(opened.user, 'What to edit', 'Wizard questions');
+    return opened;
+  }
+
+  const savedQuestions = (path = 'siteConfig/wizard') => written(path)?.questions as typeof defaultQuestions;
+  const titles = () => within(visiblePanel()).getAllByLabelText(/^Question title/);
+
+  it('lists the Global questions in order, in the language picked', async () => {
+    const { user } = await openQuestions();
+    const headings = within(visiblePanel()).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(headings).toEqual(defaultQuestions.map((question, index) => `Question ${index + 1}: ${question.title.en}`));
+    expect(titles()[0]).toHaveValue('Warning Signs');
+    await pick(user, 'Language', 'Español');
+    expect(titles()[0]).toHaveValue('Señales de alerta');
+  });
+
+  it('edits, reorders and deletes Global questions, then saves the whole list', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { user } = await openQuestions();
+
+    await user.clear(titles()[1]);
+    await user.type(titles()[1], 'What helps');
+    await user.click(screen.getByRole('button', { name: 'Move question 2 up' }));
+    await user.click(screen.getByRole('button', { name: 'Delete question 5' }));
+    await user.click(screen.getByRole('button', { name: 'Save questions' }));
+
+    await waitFor(() => expect(savedQuestions()).toBeDefined());
+    expect(savedQuestions().map((question) => question.id)).toEqual(['coping', 'warning-signs', 'supports', 'environment']);
+    expect(savedQuestions()[0].title).toEqual({ en: 'What helps', es: 'Afrontamiento' });
+    expect(writtenPaths()).toEqual(['siteConfig/wizard']);
+  });
+
+  it('adds a question, writing each language from its tab, with a link from the English title', async () => {
+    const { user } = await openQuestions();
+    await user.click(screen.getByRole('button', { name: 'Add list question' }));
+    const card = () => within(visiblePanel()).getByRole('heading', { name: /^Question 6/ }).closest('section')!;
+    await user.type(within(card()).getByLabelText('Question title (English)'), 'Places I feel safe');
+    await user.type(within(card()).getByLabelText('Suggestions (one per line) (English)'), 'Library{Enter}Park');
+
+    await pick(user, 'Language', 'Español');
+    await user.type(within(card()).getByLabelText('Question title (Spanish)'), 'Lugares seguros');
+    await user.type(within(card()).getByLabelText('Suggestions (one per line) (Spanish)'), 'Biblioteca{Enter}Parque');
+    await user.click(screen.getByRole('button', { name: 'Save questions' }));
+
+    await waitFor(() => expect(savedQuestions()).toBeDefined());
+    expect(savedQuestions()[5]).toMatchObject({
+      id: 'places-i-feel-safe',
+      type: 'list',
+      title: { en: 'Places I feel safe', es: 'Lugares seguros' },
+      options: { en: ['Library', 'Park'], es: ['Biblioteca', 'Parque'] },
+    });
+  });
+
+  it('refuses to save suggestions that do not line up between languages, or a title missing in a language', async () => {
+    const { user } = await openQuestions();
+    await user.click(screen.getByRole('button', { name: 'Add list question' }));
+    const card = within(visiblePanel()).getByRole('heading', { name: 'Question 6' }).closest('section')!;
+    await user.type(within(card).getByLabelText('Question title (English)'), 'Places');
+    await user.type(within(card).getByLabelText('Suggestions (one per line) (English)'), 'Library{Enter}Park');
+    await user.click(screen.getByRole('button', { name: 'Save questions' }));
+
+    expect(within(visiblePanel()).getByRole('alert')).toHaveTextContent('Global: some questions need fixing.');
+    expect(within(card).getByText('Each language needs the same number of suggestions.')).toBeInTheDocument();
+    expect(within(card).getByText(/Add a title in every language. Missing in: Spanish/)).toBeInTheDocument();
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  it('lets a region use the Global questions until it is customized, and saves only that region', async () => {
+    const { user } = await openQuestions();
+    await pick(user, 'Region', 'Mexico');
+    expect(within(visiblePanel()).getByText('Mexico uses the Global questions.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save questions' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Customize questions for Mexico' }));
+    await pick(user, 'Language', 'Español');
+    await user.clear(titles()[0]);
+    await user.type(titles()[0], 'Señales');
+    await user.click(screen.getByRole('button', { name: 'Save questions' }));
+
+    await waitFor(() => expect(savedQuestions('siteConfig/wizard-mx')).toBeDefined());
+    expect(savedQuestions('siteConfig/wizard-mx')[0].title).toEqual({ en: 'Warning Signs', es: 'Señales' });
+    expect(writtenPaths()).toEqual(['siteConfig/wizard-mx']);
+  });
+
+  it('sends a customized region back to the Global questions when saved', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { user } = await openQuestions({ 'siteConfig/wizard-mx': { questions: defaultQuestions.slice(0, 2) } });
+    await pick(user, 'Region', 'Mexico');
+    await waitFor(() => expect(titles()).toHaveLength(2));
+
+    await user.click(screen.getByRole('button', { name: 'Use the Global questions for Mexico' }));
+    expect(within(visiblePanel()).getByText('Mexico uses the Global questions.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save questions' }));
+    await waitFor(() => expect(deleteDoc).toHaveBeenCalledWith({ path: 'siteConfig/wizard-mx' }));
+  });
+
+  it('brings back the original Global questions when saved', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { user } = await openQuestions({ 'siteConfig/wizard': { questions: defaultQuestions.slice(0, 3) } });
+    await waitFor(() => expect(titles()).toHaveLength(3));
+
+    await user.click(screen.getByRole('button', { name: 'Restore original questions' }));
+    expect(titles()).toHaveLength(defaultQuestions.length);
+    await user.click(screen.getByRole('button', { name: 'Save questions' }));
+    await waitFor(() => expect(deleteDoc).toHaveBeenCalledWith({ path: 'siteConfig/wizard' }));
+    expect(setDoc).not.toHaveBeenCalled();
   });
 });
