@@ -13,6 +13,7 @@
     "test:types": "tsc -p tsconfig.vitest.json --noEmit",
     "add-resource": "node scripts/addResource.cjs",
     "seed-resources": "node scripts/seedResources.cjs",
+    "add-admin": "node scripts/addAdmin.cjs",
     "deploy:rules": "firebase deploy --only firestore:rules"
   },
   "dependencies": {

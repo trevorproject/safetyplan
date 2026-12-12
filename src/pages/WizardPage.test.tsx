@@ -94,8 +94,8 @@ describe('WizardPage answers', () => {
     await user.click(screen.getByRole('button', { name: steps[0].addLabel }));
     await user.type(answerInput(2), 'I skip meals');
     await user.click(screen.getByRole('button', { name: 'Isolation' }));
-    expect(loadPlan()?.answers.warningSigns).toEqual(['I go quiet', 'I skip meals']);
-    expect(loadPlan()?.warningSigns).toEqual(['Isolation']);
+    expect(loadPlan()?.answers['warning-signs']).toEqual(['I go quiet', 'I skip meals']);
+    expect(loadPlan()?.selected['warning-signs']).toEqual(['Isolation']);
 
     await user.click(continueButton());
     await user.click(screen.getByRole('button', { name: buildPlanContent.backLabel }));
@@ -111,8 +111,8 @@ describe('WizardPage answers', () => {
     await user.click(screen.getByRole('button', { name: steps[0].addLabel }));
     await user.type(answerInput(2), 'I skip meals');
     await user.click(screen.getByRole('button', { name: `${buildPlanContent.moveUpLabel} warning sign 2` }));
-    expect(loadPlan()?.answers.warningSigns).toEqual(['I skip meals', 'I go quiet']);
-    expect(writtenAnswers(loadPlan()!, 'warningSigns')).toEqual(['I skip meals', 'I go quiet']);
+    expect(loadPlan()?.answers['warning-signs']).toEqual(['I skip meals', 'I go quiet']);
+    expect(writtenAnswers(loadPlan()!, 'warning-signs')).toEqual(['I skip meals', 'I go quiet']);
   });
 
   it('resumes from the section the user was last on', () => {

@@ -2,17 +2,66 @@ rules_version = '2';
 
 // Deploy with: npm run deploy:rules  (firebase deploy --only firestore:rules)
 //
-// The web app only reads public crisis resources; nothing is ever written from
-// the browser. Resources are created/updated with scripts/seedResources.cjs,
-// which uses the Admin SDK and is not subject to these rules.
+// Visitors only read: active crisis resources and the site configuration
+// (main page texts and wizard questions). Nothing about a visitor is ever
+// written. Admins (a Firebase Auth account whose uid has a document in
+// `admins`, created with `npm run add-admin`) can edit resources and the site
+// configuration from the admin page. The scripts in scripts/ use the Admin
+// SDK, which is not subject to these rules.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Anyone can read active resources. A query must ask for
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isLocalizedText(value) {
+      return value is string || value is map;
+    }
+
+    // What every resource document needs, so the admin page can't save one the
+    // resources page would have to hide (the app validates the details).
+    function isValidResource(data) {
+      return data.region in ['US', 'MX', 'GLOBAL']
+        && data.isActive is bool
+        && isLocalizedText(data.name)
+        && (!('order' in data) || data.order is number)
+        && (!('url' in data) || (data.url is string && data.url.matches('https://.*')))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.matches('https://.*')))
+        && (!('phone' in data) || data.phone is string)
+        && ('url' in data || 'phone' in data);
+    }
+
+    // Anyone can read active resources. A visitor's query must ask for
     // `isActive == true` (as src/hooks/useResources.ts does), so inactive
-    // resources are never sent to the browser.
+    // resources are never sent to the browser. Admins see and edit them all.
     match /resources/{resourceId} {
-      allow get, list: if resource.data.isActive == true;
+      allow get, list: if resource.data.isActive == true || isAdmin();
+      allow create, update: if isAdmin() && isValidResource(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Main page texts for every region (`content`) and the wizard questions of
+    // Global (`wizard`), the US (`wizard-us`) and Mexico (`wizard-mx`): public
+    // content, read by every visitor, written only by admins.
+    match /siteConfig/{docId} {
+      allow get: if docId in ['content', 'wizard', 'wizard-us', 'wizard-mx'];
+      allow create, update: if isAdmin()
+        && (
+          (docId == 'content' && request.resource.data.texts is map)
+          || (docId in ['wizard', 'wizard-us', 'wizard-mx']
+              && request.resource.data.questions is list
+              && request.resource.data.questions.size() > 0)
+        );
+      allow delete: if isAdmin() && docId in ['wizard', 'wizard-us', 'wizard-mx'];
+    }
+
+    // Who is an admin. A signed-in user can only check their own entry (the
+    // admin page does this after sign-in); entries are created with
+    // `npm run add-admin`, never from the browser.
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
     }
 
