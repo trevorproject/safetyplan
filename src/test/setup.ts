@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { deleteDoc, getDoc, getDocs, setDoc } from 'firebase/firestore';
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { resetViewport } from './responsive';
 
 // No test talks to the real Firestore. `getDocs` answers with no documents by
@@ -31,7 +31,10 @@ vi.mock('firebase/auth', () => ({
     callback(null);
     return () => {};
   }),
-  signInWithEmailAndPassword: vi.fn(async () => ({})),
+  GoogleAuthProvider: vi.fn(function GoogleAuthProvider(this: { setCustomParameters: (params: unknown) => void }) {
+    this.setCustomParameters = vi.fn();
+  }),
+  signInWithPopup: vi.fn(async () => ({})),
   signOut: vi.fn(async () => {}),
 }));
 
@@ -107,8 +110,8 @@ afterEach(() => {
     callback(null);
     return () => {};
   }) as never);
-  vi.mocked(signInWithEmailAndPassword).mockReset();
-  vi.mocked(signInWithEmailAndPassword).mockImplementation(async () => ({}) as never);
+  vi.mocked(signInWithPopup).mockReset();
+  vi.mocked(signInWithPopup).mockImplementation(async () => ({}) as never);
   vi.mocked(signOut).mockReset();
   vi.mocked(signOut).mockImplementation(async () => {});
 });

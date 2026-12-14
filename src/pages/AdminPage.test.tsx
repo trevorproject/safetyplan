@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { deleteDoc, getDocs, setDoc } from 'firebase/firestore';
-import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { AdminPage } from './AdminPage';
 import { SiteConfigProvider } from '../context/SiteConfigContext';
 import { defaultQuestions } from '../data/defaultConfig';
@@ -51,8 +51,8 @@ async function pick(user: ReturnType<typeof userEvent.setup>, group: 'What to ed
 describe('AdminPage sign-in', () => {
   it('renders the sign-in form with the site navbar and footer, overflow-safe at every screen width', () => {
     atEachBreakpoint(<AdminPage />, ({ container, width }) => {
-      expect(screen.getByLabelText('Email'), `form missing at ${width}px`).toBeInTheDocument();
-      expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+      expect(screen.getByRole('button', { name: 'Sign in with Google' }), `sign-in missing at ${width}px`).toBeInTheDocument();
+      expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
       expect(screen.getAllByAltText('The Trevor Project').length).toBeGreaterThan(0);
       expect(screen.getByRole('navigation', { name: 'Footer' })).toBeInTheDocument();
       expect(container.firstElementChild).toHaveClass('font-body');
@@ -65,28 +65,53 @@ describe('AdminPage sign-in', () => {
     window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'es');
     renderResponsive(<AdminPage />, BREAKPOINTS.lg);
     expect(screen.getByRole('heading', { name: 'Configuración del administrador' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Iniciar sesión con Google' })).toBeInTheDocument();
   });
 
-  it('signs in with Firebase using the email and password typed', async () => {
+  it('signs in with Google, letting the person choose the account', async () => {
     const user = userEvent.setup();
     renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    await user.type(screen.getByLabelText('Email'), ' admin@example.org ');
-    await user.type(screen.getByLabelText('Password'), 'secret-pass');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(signInWithEmailAndPassword).toHaveBeenCalledWith(expect.anything(), 'admin@example.org', 'secret-pass');
+    await user.click(screen.getByRole('button', { name: 'Sign in with Google' }));
+    expect(signInWithPopup).toHaveBeenCalledWith(expect.anything(), expect.any(GoogleAuthProvider));
+    const provider = vi.mocked(signInWithPopup).mock.calls[0][1] as unknown as { setCustomParameters: ReturnType<typeof vi.fn> };
+    expect(provider.setCustomParameters).toHaveBeenCalledWith({ prompt: 'select_account' });
   });
 
-  it('explains a wrong email or password without saying which one', async () => {
-    vi.mocked(signInWithEmailAndPassword).mockRejectedValueOnce({ code: 'auth/invalid-credential' });
+  it('says nothing when the Google window is closed, and the button works again', async () => {
+    vi.mocked(signInWithPopup).mockRejectedValueOnce({ code: 'auth/popup-closed-by-user' });
     const user = userEvent.setup();
     renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    await user.type(screen.getByLabelText('Email'), 'admin@example.org');
-    await user.type(screen.getByLabelText('Password'), 'wrong');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The email or password is not correct.');
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Sign in with Google' }));
+    expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('explains when the browser blocks the Google window', async () => {
+    vi.mocked(signInWithPopup).mockRejectedValueOnce({ code: 'auth/popup-blocked' });
+    const user = userEvent.setup();
+    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
+    await user.click(screen.getByRole('button', { name: 'Sign in with Google' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your browser blocked the Google window.');
+    expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeEnabled();
+  });
+
+  it('looks admins up by their email in lowercase', async () => {
+    signInAs('Admin@Example.org');
+    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
+    expect(await screen.findByRole('tablist', { name: 'What to edit' })).toBeInTheDocument();
+  });
+
+  it('opens the editor for anyone at thetrevorproject.org or a subdomain, without being listed', async () => {
+    signInAs('fer.amez@contractor.thetrevorproject.org', { admin: false });
+    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
+    expect(await screen.findByRole('tablist', { name: 'What to edit' })).toBeInTheDocument();
+  });
+
+  it('keeps the editor closed for an admin email that is not verified', async () => {
+    signInAs('admin@example.org', { verified: false });
+    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
+    expect(await screen.findByRole('alert')).toHaveTextContent('admin@example.org is signed in but is not an admin');
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 
   it('keeps the editor closed for an account that is not in the admins list', async () => {
