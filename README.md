@@ -94,9 +94,11 @@ Tabs at the top of the page switch between languages (English / Spanish) and reg
 
 ### Adding an admin
 
-**Everyone with a `@thetrevorproject.org` Google account is an admin automatically**, including subdomains such as `@contractor.thetrevorproject.org`. They just open `/admin` and click **Sign in with Google**; nobody needs to add them. The allowed domains are `ADMIN_DOMAINS` in `src/hooks/useAdminAuth.ts` and `isAdminDomain()` in `firestore.rules`: change both together, then run `npm run deploy:rules`.
+Only **organization admins** can open the editor. An admin must:
+- sign in with a **`@thetrevorproject.org` Google account** (subdomains such as `@contractor.thetrevorproject.org` count), **and**
+- be **listed** in the Firestore `admins` collection (one document per email, in lowercase).
 
-To give access to someone **outside** those domains, list their email in the Firestore `admins` collection (one document per email, in lowercase), as described below. Anyone can sign in with Google, but only those accounts can open the editor, and the Firestore rules only let them make changes. The person doesn't need to have signed in before you add them.
+Being in the organization is not enough on its own, and accounts from outside the organization are refused even if they are listed. The Firestore rules check the same thing on every change. The allowed domains are `ADMIN_DOMAINS` in `src/hooks/useAdminAuth.ts`, `isAdminDomain()` in `firestore.rules` and `ADMIN_DOMAINS` in `scripts/addAdmin.cjs`: change all three together, then run `npm run deploy:rules`. The person doesn't need to have signed in before you add them.
 
 **One-time setup** (once per Firebase project):
 
@@ -112,22 +114,22 @@ To give access to someone **outside** those domains, list their email in the Fir
    ⚠️ This key gives full access to the project. It is already in `.gitignore`: never commit it or share it.
 3. Run `npm install` if you haven't already. The script uses the `firebase-admin` package.
 
-**Add an admin from outside the domain:**
+**Add an admin:**
 
 ```bash
-npm run add-admin -- person@gmail.com
+npm run add-admin -- person@thetrevorproject.org
 ```
 
-Then tell the person to open `/admin` and click **Sign in with Google**, choosing that same account. Any Google account works, including Gmail and Google Workspace (school or work) accounts.
+Then tell the person to open `/admin` and click **Sign in with Google**, choosing that same organization account. The script refuses emails from outside the organization.
 
 **Other commands:**
 
 ```bash
 npm run add-admin -- --list                     # list current admins
-npm run add-admin -- person@gmail.com --remove  # remove admin access
+npm run add-admin -- person@thetrevorproject.org --remove  # remove admin access
 ```
 
-**Without the script** (from the Firebase console): in **Firestore Database**, open the `admins` collection and add a document whose **Document ID is the email address in lowercase** (for example `person@gmail.com`). It can be empty or have an `email` field. Delete the document to remove access.
+**Without the script** (from the Firebase console): in **Firestore Database**, open the `admins` collection and add a document whose **Document ID is the email address in lowercase** (for example `person@thetrevorproject.org`). It can be empty or have an `email` field. Delete the document to remove access.
 
 **Firestore rules:** whenever `firestore.rules` changes, publish it again with `npm run deploy:rules`.
 

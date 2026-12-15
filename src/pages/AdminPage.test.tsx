@@ -31,7 +31,7 @@ const writtenPaths = () => vi.mocked(setDoc).mock.calls.map(([ref]) => (ref as u
 
 /** Opens the editor as an admin; `docs` are Firestore documents that already exist (e.g. saved questions). */
 async function openAsAdmin({ width = BREAKPOINTS.lg as number, docs = {} as Record<string, unknown> } = {}) {
-  signInAs('admin@example.org', { docs });
+  signInAs('admin@thetrevorproject.org', { docs });
   const result = renderResponsive(
     <SiteConfigProvider>
       <AdminPage />
@@ -96,34 +96,35 @@ describe('AdminPage sign-in', () => {
   });
 
   it('looks admins up by their email in lowercase', async () => {
-    signInAs('Admin@Example.org');
+    signInAs('Admin@Contractor.TheTrevorProject.org');
     renderResponsive(<AdminPage />, BREAKPOINTS.lg);
     expect(await screen.findByRole('tablist', { name: 'What to edit' })).toBeInTheDocument();
   });
 
-  it('opens the editor for anyone at thetrevorproject.org or a subdomain, without being listed', async () => {
-    signInAs('fer.amez@contractor.thetrevorproject.org', { admin: false });
+  it('keeps the editor closed for a listed account from outside the organization', async () => {
+    signInAs('someone@gmail.com');
     renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    expect(await screen.findByRole('tablist', { name: 'What to edit' })).toBeInTheDocument();
-  });
-
-  it('keeps the editor closed for an admin email that is not verified', async () => {
-    signInAs('admin@example.org', { verified: false });
-    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    expect(await screen.findByRole('alert')).toHaveTextContent('admin@example.org is signed in but is not an admin');
+    expect(await screen.findByRole('alert')).toHaveTextContent('someone@gmail.com is signed in but is not an admin');
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 
-  it('keeps the editor closed for an account that is not in the admins list', async () => {
-    signInAs('visitor@example.org', { admin: false });
+  it('keeps the editor closed for an admin email that is not verified', async () => {
+    signInAs('admin@thetrevorproject.org', { verified: false });
     renderResponsive(<AdminPage />, BREAKPOINTS.lg);
-    expect(await screen.findByRole('alert')).toHaveTextContent('visitor@example.org is signed in but is not an admin');
+    expect(await screen.findByRole('alert')).toHaveTextContent('admin@thetrevorproject.org is signed in but is not an admin');
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+
+  it('keeps the editor closed for an organization account that is not in the admins list', async () => {
+    signInAs('visitor@thetrevorproject.org', { admin: false });
+    renderResponsive(<AdminPage />, BREAKPOINTS.lg);
+    expect(await screen.findByRole('alert')).toHaveTextContent('visitor@thetrevorproject.org is signed in but is not an admin');
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 
   it('opens the editor for an admin, who can sign out', async () => {
     const { user } = await openAsAdmin();
-    expect(screen.getByText('Signed in as admin@example.org')).toBeInTheDocument();
+    expect(screen.getByText('Signed in as admin@thetrevorproject.org')).toBeInTheDocument();
     const sections = within(screen.getByRole('tablist', { name: 'What to edit' })).getAllByRole('tab');
     expect(sections.map((tab) => tab.textContent)).toEqual(['Main page texts', 'Resources', 'Wizard questions']);
     await user.click(screen.getByRole('button', { name: 'Sign out' }));

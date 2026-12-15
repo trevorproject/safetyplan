@@ -8,8 +8,8 @@ import { auth } from '../firebaseAuth';
  * - `loading`: checking whether someone is already signed in.
  * - `signed-out`: nobody is signed in.
  * - `not-admin`: signed in with a Google account that isn't an admin.
- * - `admin`: signed in with an admin domain (ADMIN_DOMAINS) or listed in
- *   `admins/{email}`; the Firestore rules let them edit.
+ * - `admin`: signed in with an organization account (ADMIN_DOMAINS) that is
+ *   listed in `admins/{email}`; the Firestore rules let them edit.
  * - `unavailable`: Firebase isn't configured in this build.
  */
 export type AdminStatus = 'loading' | 'signed-out' | 'not-admin' | 'admin' | 'unavailable';
@@ -18,8 +18,8 @@ export type AdminStatus = 'loading' | 'signed-out' | 'not-admin' | 'admin' | 'un
 export const ADMINS_COLLECTION = 'admins';
 
 /**
- * Everyone with a verified Google account at these domains (or their
- * subdomains, e.g. contractor.thetrevorproject.org) is an admin, without being
+ * Only Google accounts at these domains (or their subdomains, e.g.
+ * contractor.thetrevorproject.org) can be admins, and only if they are also
  * listed in `admins`. firestore.rules has the same list in `isAdminDomain()`:
  * change both together.
  */
@@ -63,8 +63,8 @@ export function signInErrorCode(error: unknown): SignInError {
 
 /**
  * The admin page's sign-in: Firebase Authentication with a Google account.
- * Having an account is not enough: its email must be verified and either be
- * at one of ADMIN_DOMAINS or have a document in `admins` (created with
+ * Having an account is not enough: its email must be verified, be at one of
+ * ADMIN_DOMAINS and have a document in `admins` (created with
  * `npm run add-admin`). The rules enforce
  * the same check on every write, so this hook only decides what the page shows.
  */
@@ -91,7 +91,8 @@ export function useAdminAuth() {
           db !== null &&
           user.email !== null &&
           user.emailVerified &&
-          (isAdminDomainEmail(user.email) || (await getDoc(doc(db, ADMINS_COLLECTION, adminDocId(user.email)))).exists());
+          isAdminDomainEmail(user.email) &&
+          (await getDoc(doc(db, ADMINS_COLLECTION, adminDocId(user.email)))).exists();
       } catch {
         isAdmin = false;
       }

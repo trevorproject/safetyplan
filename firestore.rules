@@ -5,7 +5,7 @@ rules_version = '2';
 // Visitors only read: active crisis resources and the site configuration
 // (main page texts and wizard questions). Nothing about a visitor is ever
 // written. Admins (someone signed in with Google whose verified email is at
-// thetrevorproject.org, or a subdomain of it, or has a document in `admins`,
+// thetrevorproject.org, or a subdomain of it, and has a document in `admins`,
 // created with `npm run add-admin`) can edit resources and the site
 // configuration from the admin page. The scripts in scripts/ use the Admin
 // SDK, which is not subject to these rules.
@@ -19,9 +19,10 @@ service cloud.firestore {
       return request.auth.token.email.lower();
     }
 
-    // Everyone at these domains (and their subdomains, e.g.
-    // contractor.thetrevorproject.org) is an admin. Keep in step with
-    // ADMIN_DOMAINS in src/hooks/useAdminAuth.ts.
+    // Only accounts at these domains (and their subdomains, e.g.
+    // contractor.thetrevorproject.org) can be admins, and only if they are
+    // also listed in `admins`. Keep in step with ADMIN_DOMAINS in
+    // src/hooks/useAdminAuth.ts.
     function isAdminDomain() {
       return adminId().matches('^[^@]+@([a-z0-9-]+[.])*thetrevorproject[.]org$');
     }
@@ -31,7 +32,8 @@ service cloud.firestore {
         && request.auth.token.email is string
         && request.auth.token.email_verified == true
         && request.auth.token.firebase.sign_in_provider == 'google.com'
-        && (isAdminDomain() || exists(/databases/$(database)/documents/admins/$(adminId())));
+        && isAdminDomain()
+        && exists(/databases/$(database)/documents/admins/$(adminId()));
     }
 
     function isLocalizedText(value) {

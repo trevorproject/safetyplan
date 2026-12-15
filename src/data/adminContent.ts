@@ -23,7 +23,7 @@ export const adminContent = {
       network: 'We could not reach the server. Check your connection and try again.',
       unknown: 'Something went wrong while signing in. Try again.',
     } satisfies Record<SignInError, string>,
-    notAdmin: (email: string) => `${email} is signed in but is not an admin. Ask an existing admin to add this Google account, or sign out and choose another one.`,
+    notAdmin: (email: string) => `${email} is signed in but is not an admin. Only admins of the organization can enter: ask an existing admin to add your organization Google account, or sign out and choose another one.`,
   },
   header: {
     heading: 'Admin configuration',
@@ -194,7 +194,7 @@ const es: typeof en = {
       network: 'No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
       unknown: 'Algo salió mal al iniciar sesión. Inténtalo de nuevo.',
     },
-    notAdmin: (email: string) => `${email} inició sesión, pero no es administrador. Pide a una persona administradora que agregue esta cuenta de Google, o cierra sesión y elige otra.`,
+    notAdmin: (email: string) => `${email} inició sesión, pero no es administrador. Solo pueden entrar las personas administradoras de la organización: pide a una de ellas que agregue tu cuenta de Google de la organización, o cierra sesión y elige otra.`,
   },
   header: {
     heading: 'Configuración del administrador',

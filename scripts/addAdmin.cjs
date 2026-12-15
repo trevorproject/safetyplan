@@ -1,13 +1,14 @@
 // Gives (or takes away) access to the admin page (/admin).
 //
-//   npm run add-admin -- person@example.org            -> makes this Google account an admin
-//   npm run add-admin -- person@example.org --remove   -> takes admin access away
+//   npm run add-admin -- person@thetrevorproject.org            -> makes this Google account an admin
+//   npm run add-admin -- person@thetrevorproject.org --remove   -> takes admin access away
 //   npm run add-admin -- --list                        -> lists the admins
 //
-// Admins sign in with Google. An admin is a Google account whose email, in
-// lowercase, has a document in the Firestore collection `admins`; the
-// Firestore rules only let those accounts edit resources and the site
-// configuration. The person doesn't need to have signed in before: once they
+// Admins sign in with Google. An admin is a Google account of the
+// organization (thetrevorproject.org or a subdomain of it, see ADMIN_DOMAINS)
+// whose email, in lowercase, has a document in the Firestore collection
+// `admins`; the Firestore rules only let those accounts edit resources and the
+// site configuration. The person doesn't need to have signed in before: once they
 // are added, they open /admin and click "Sign in with Google".
 //
 // The Google sign-in provider must be enabled in the Firebase console
@@ -25,7 +26,16 @@ const list = args.includes('--list');
 const email = args.find((arg) => !arg.startsWith('--'))?.trim().toLowerCase();
 
 if (!list && (!email || !email.includes('@'))) {
-  console.error('Usage: npm run add-admin -- person@example.org [--remove]  |  npm run add-admin -- --list');
+  console.error('Usage: npm run add-admin -- person@thetrevorproject.org [--remove]  |  npm run add-admin -- --list');
+  process.exit(1);
+}
+
+// Keep in step with ADMIN_DOMAINS in src/hooks/useAdminAuth.ts and
+// isAdminDomain() in firestore.rules.
+const ADMIN_DOMAINS = ['thetrevorproject.org'];
+const domain = email?.split('@')[1] ?? '';
+if (!list && !remove && !ADMIN_DOMAINS.some((allowed) => domain === allowed || domain.endsWith(`.${allowed}`))) {
+  console.error(`Only accounts of the organization (${ADMIN_DOMAINS.join(', ')} or a subdomain) can be admins.`);
   process.exit(1);
 }
 
