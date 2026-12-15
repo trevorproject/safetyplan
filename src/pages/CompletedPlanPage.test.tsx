@@ -6,6 +6,8 @@ import { CompletedPlanPage } from './CompletedPlanPage';
 import { completedPlanHeroContent, finishedPlanContent, reminderCardContent } from '../data/completedPlanContent';
 import { loadPlan, loadStep, savePlan, saveStep } from '../lib/storage';
 import * as planExport from '../lib/planExport';
+import { defaultConfig } from '../data/defaultConfig';
+import type { SafetyPlanData } from '../types/app';
 import {
   atEachBreakpoint,
   renderResponsive,
@@ -94,17 +96,14 @@ describe('CompletedPlanPage layout', () => {
 describe('CompletedPlanPage report', () => {
   it('lists what the user wrote in each section as bullets, followed by the suggestions they picked', () => {
     savePlan({
-      warningSigns: ['Crying'],
-      copingStrategies: [],
-      supports: [],
-      environment: [],
       answers: {
-        warningSigns: ['I stop answering messages', '', '  I sleep all day  '],
-        copingStrategies: ['Walking my dog around the block'],
+        'warning-signs': ['I stop answering messages', '', '  I sleep all day  '],
+        coping: ['Walking my dog around the block'],
         supports: ['', ''],
         environment: [],
       },
-      message: 'Remember: this feeling passes.',
+      selected: { 'warning-signs': ['Crying'] },
+      texts: { message: 'Remember: this feeling passes.' },
     });
     renderResponsive(<CompletedPlanPage />, BREAKPOINTS.md);
 
@@ -121,14 +120,7 @@ describe('CompletedPlanPage report', () => {
   });
 
   it('shows the plan inside its own titled card', () => {
-    savePlan({
-      warningSigns: ['Crying'],
-      copingStrategies: [],
-      supports: [],
-      environment: [],
-      answers: { warningSigns: [''], copingStrategies: [''], supports: [''], environment: [''] },
-      message: 'Thank you',
-    });
+    savePlan({ answers: { 'warning-signs': [''] }, selected: { 'warning-signs': ['Crying'] }, texts: { message: 'Thank you' } });
     renderResponsive(<CompletedPlanPage />, BREAKPOINTS.md);
 
     const card = screen.getByRole('article', { name: finishedPlanContent.shareSubject });
@@ -145,13 +137,10 @@ describe('CompletedPlanPage report', () => {
 });
 
 describe('CompletedPlanPage new plan', () => {
-  const savedPlan = {
-    warningSigns: ['Crying'],
-    copingStrategies: [],
-    supports: [],
-    environment: [],
-    answers: { warningSigns: ['I go quiet'], copingStrategies: [''], supports: [''], environment: [''] },
-    message: 'Hello',
+  const savedPlan: SafetyPlanData = {
+    answers: { 'warning-signs': ['I go quiet'], coping: [''] },
+    selected: { 'warning-signs': ['Crying'] },
+    texts: { message: 'Hello' },
   };
 
   function renderWithWizardRoute() {
@@ -191,13 +180,10 @@ describe('CompletedPlanPage new plan', () => {
 });
 
 describe('CompletedPlanPage download', () => {
-  const savedPlan = {
-    warningSigns: ['Crying'],
-    copingStrategies: [],
-    supports: [],
-    environment: [],
-    answers: { warningSigns: ['I go quiet'], copingStrategies: [''], supports: [''], environment: [''] },
-    message: '',
+  const savedPlan: SafetyPlanData = {
+    answers: { 'warning-signs': ['I go quiet'], coping: [''] },
+    selected: { 'warning-signs': ['Crying'] },
+    texts: { message: '' },
   };
   const { download } = finishedPlanContent;
 
@@ -226,7 +212,7 @@ describe('CompletedPlanPage download', () => {
     const user = await openFormats();
 
     await user.click(screen.getByRole('button', { name: download.formats.txt }));
-    expect(downloadPlan).toHaveBeenCalledWith('txt', savedPlan, expect.objectContaining({ finishedPlanContent }), 'en');
+    expect(downloadPlan).toHaveBeenCalledWith('txt', savedPlan, expect.objectContaining({ finishedPlanContent }), 'en', defaultConfig.en.wizardSteps);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -240,7 +226,7 @@ describe('CompletedPlanPage download', () => {
 
     downloadPlan.mockResolvedValueOnce();
     await user.click(within(alert).getByRole('button', { name: download.retryLabel }));
-    expect(downloadPlan).toHaveBeenLastCalledWith('pdf', savedPlan, expect.anything(), 'en');
+    expect(downloadPlan).toHaveBeenLastCalledWith('pdf', savedPlan, expect.anything(), 'en', defaultConfig.en.wizardSteps);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

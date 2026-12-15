@@ -7,24 +7,12 @@ import { QuestionPrompt } from '../components/wizard/QuestionPrompt';
 import { StepProgress } from '../components/wizard/StepProgress';
 import { SectionAnswerField } from '../components/wizard/SectionAnswerField';
 import { SpeakableSection } from '../components/accessibility/SpeakableSection';
-import { PLAN_FIELD_STEP_IDS, emptyAnswers, localizePlan, useDefaultConfig, writtenAnswers } from '../data/defaultConfig';
+import { answersFor, emptyPlan, localizePlan, writtenAnswers } from '../data/defaultConfig';
 import { useWizardContent } from '../data/wizardContent';
 import { useLanguage } from '../context/language';
+import { useSiteConfig, useWizardSteps } from '../context/siteConfig';
 import { clearPlan, loadPlan, loadStep, savePlan, saveStep } from '../lib/storage';
-import type { PlanListField, SafetyPlanData } from '../types/app';
-
-const initialPlan: SafetyPlanData = {
-  warningSigns: [],
-  copingStrategies: [],
-  supports: [],
-  environment: [],
-  answers: emptyAnswers,
-  message: '',
-};
-
-const STEP_ID_PLAN_FIELDS = Object.fromEntries(
-  Object.entries(PLAN_FIELD_STEP_IDS).map(([field, stepId]) => [stepId, field]),
-) as Record<string, PlanListField | undefined>;
+import type { SafetyPlanData } from '../types/app';
 
 /** Links from anywhere but the navbar point here, so the user lands on the form itself. */
 export const BUILD_PLAN_SECTION_ID = 'build-plan';
@@ -35,19 +23,23 @@ export function WizardPage() {
   const buildPlanRef = useRef<HTMLElement>(null);
   const buildPlanHeadingRef = useRef<HTMLHeadingElement>(null);
   const { language } = useLanguage();
-  const [plan, setPlan] = useState<SafetyPlanData>(() => localizePlan({ ...initialPlan, ...loadPlan() }, language));
+  const { questions } = useSiteConfig();
+  const [plan, setPlan] = useState<SafetyPlanData>(() => localizePlan(loadPlan() ?? emptyPlan(), language, questions));
   const [planLanguage, setPlanLanguage] = useState(language);
   const [consent, setConsent] = useState(false);
   const { buildPlanContent } = useWizardContent();
 
-  const steps = useDefaultConfig().wizardSteps;
-  const [step, setStep] = useState(() => Math.min(loadStep(), steps.length - 1));
+  // The questions can change while the page is open (the admins' version
+  // arrives from Firestore), so the saved section is kept within range.
+  const steps = useWizardSteps();
+  const [savedStep, setStep] = useState(loadStep);
+  const step = Math.max(0, Math.min(savedStep, steps.length - 1));
 
   // Keep already-selected options in step with the active language so they stay
   // checked and read correctly after switching languages mid-wizard.
   if (planLanguage !== language) {
     setPlanLanguage(language);
-    setPlan((prev) => localizePlan(prev, language));
+    setPlan((prev) => localizePlan(prev, language, questions));
   }
 
   useEffect(() => {
@@ -78,34 +70,41 @@ export function WizardPage() {
   }, [location.key, focusesForm]);
 
   const currentStep = steps[step];
-  const currentField = STEP_ID_PLAN_FIELDS[currentStep.id];
   const isLastStep = step === steps.length - 1;
 
-  const handleToggle = (field: PlanListField, value: string) => {
+  const handleToggle = (questionId: string, value: string) => {
     setPlan((prev) => {
-      const current = prev[field] ?? [];
+      const current = prev.selected[questionId] ?? [];
       return {
         ...prev,
-        [field]: current.includes(value) ? current.filter((item) => item !== value) : [...current, value],
+        selected: {
+          ...prev.selected,
+          [questionId]: current.includes(value) ? current.filter((item) => item !== value) : [...current, value],
+        },
       };
     });
   };
 
-  const handleAnswerChange = (field: PlanListField, values: string[]) => {
-    setPlan((prev) => ({ ...prev, answers: { ...prev.answers, [field]: values } }));
+  const handleAnswerChange = (questionId: string, values: string[]) => {
+    setPlan((prev) => ({ ...prev, answers: { ...prev.answers, [questionId]: values } }));
+  };
+
+  const handleTextChange = (questionId: string, value: string) => {
+    setPlan((prev) => ({ ...prev, texts: { ...prev.texts, [questionId]: value } }));
   };
 
   // A section counts as answered when the user wrote something or picked at least one suggestion.
   const isStepValid = useMemo(() => {
-    const answered = currentField
-      ? writtenAnswers(plan, currentField).length > 0 || plan[currentField].length > 0
-      : plan.message.trim().length > 0;
+    const answered =
+      currentStep.type === 'list'
+        ? writtenAnswers(plan, currentStep.id).length > 0 || (plan.selected[currentStep.id] ?? []).length > 0
+        : (plan.texts[currentStep.id] ?? '').trim().length > 0;
     return answered && (!isLastStep || consent);
-  }, [plan, currentField, isLastStep, consent]);
+  }, [plan, currentStep, isLastStep, consent]);
 
   const next = () => {
     if (step < steps.length - 1) {
-      setStep((prev) => prev + 1);
+      setStep(step + 1);
       return;
     }
     navigate('/plan');
@@ -113,13 +112,13 @@ export function WizardPage() {
 
   const back = () => {
     if (step > 0) {
-      setStep((prev) => prev - 1);
+      setStep(step - 1);
     }
   };
 
   const restart = () => {
     clearPlan();
-    setPlan(initialPlan);
+    setPlan(emptyPlan());
     setConsent(false);
     setStep(0);
   };
@@ -161,21 +160,22 @@ export function WizardPage() {
               description={currentStep.description}
             />
 
-            {currentField ? (
+            {currentStep.type === 'list' ? (
               <SectionAnswerField
-                key={currentField}
-                values={plan.answers[currentField]}
-                onChange={(values) => handleAnswerChange(currentField, values)}
+                key={currentStep.id}
+                values={answersFor(plan, currentStep.id)}
+                onChange={(values) => handleAnswerChange(currentStep.id, values)}
                 placeholder={currentStep.placeholder}
                 addLabel={currentStep.addLabel}
                 suggestions={currentStep.options ?? []}
-                selected={plan[currentField]}
-                onToggle={(value) => handleToggle(currentField, value)}
+                selected={plan.selected[currentStep.id] ?? []}
+                onToggle={(value) => handleToggle(currentStep.id, value)}
               />
             ) : (
               <textarea
-                value={plan.message}
-                onChange={(event) => setPlan((prev) => ({ ...prev, message: event.target.value }))}
+                key={currentStep.id}
+                value={plan.texts[currentStep.id] ?? ''}
+                onChange={(event) => handleTextChange(currentStep.id, event.target.value)}
                 aria-label={currentStep.title}
                 className="min-h-40 w-full rounded-3xl border-2 border-black p-4 text-base text-black dark:border-neutral-600 dark:bg-neutral-900 dark:text-white"
                 placeholder={currentStep.placeholder}

@@ -13,7 +13,7 @@ The current implementation includes:
 - a resources page with crisis and support links
 - a six-step wizard for building a plan
 - a completed plan page that can be printed
-- an admin page protected by a shared password for editing the app content
+- an admin page (Google sign-in) for editing the main page texts, resources and wizard questions
 - the whole site in English and Spanish, switchable at any time
 
 ## Core Principles
@@ -85,21 +85,59 @@ All text lives in `src/data/`: each file has an English and a Spanish version an
 
 ## Admin Configuration
 
-The admin screen is currently a simple password-protected interface for editing:
-- app title and description
-- welcome intro text
-- resources
-- wizard step content
+The admin page lives at `/admin`. Admins sign in with their **Google account** (there are no passwords) and can edit:
+- the main page texts (intro, photo and features sections)
+- the resources for each language and region
+- the wizard questions (add, change or delete)
 
-Content is edited separately for each language; use the language toggle at the top of the editor to switch between English and Spanish.
+Tabs at the top of the page switch between languages (English / Spanish) and regions (Global, United States, Mexico). Changes are saved to Firestore and show up on the site for every visitor.
 
-This is intentionally lightweight and browser-based for the current phase.
+### Adding an admin
+
+Only **organization admins** can open the editor. An admin must:
+- sign in with a **`@thetrevorproject.org` Google account** (subdomains such as `@contractor.thetrevorproject.org` count), **and**
+- be **listed** in the Firestore `admins` collection (one document per email, in lowercase).
+
+Being in the organization is not enough on its own, and accounts from outside the organization are refused even if they are listed. The Firestore rules check the same thing on every change. The allowed domains are `ADMIN_DOMAINS` in `src/hooks/useAdminAuth.ts`, `isAdminDomain()` in `firestore.rules` and `ADMIN_DOMAINS` in `scripts/addAdmin.cjs`: change all three together, then run `npm run deploy:rules`. The person doesn't need to have signed in before you add them.
+
+**One-time setup** (once per Firebase project):
+
+1. In the [Firebase console](https://console.firebase.google.com/), open the project and go to **Authentication → Sign-in method**. Enable **Google** and choose a support email.
+2. In **Authentication → Settings → Authorized domains**, make sure the site's domain is listed (for example the Vercel URL). `localhost` is there by default.
+3. Publish the Firestore rules: `npm run deploy:rules` (needs the Firebase CLI and `firebase login`).
+
+**One-time setup** (once per computer that runs the script):
+
+1. In the Firebase console, go to **Project settings → Service accounts** and click **Generate new private key**.
+2. Save the downloaded file as `serviceAccountKey.json` in the project root (next to `package.json`).
+
+   ⚠️ This key gives full access to the project. It is already in `.gitignore`: never commit it or share it.
+3. Run `npm install` if you haven't already. The script uses the `firebase-admin` package.
+
+**Add an admin:**
+
+```bash
+npm run add-admin -- person@thetrevorproject.org
+```
+
+Then tell the person to open `/admin` and click **Sign in with Google**, choosing that same organization account. The script refuses emails from outside the organization.
+
+**Other commands:**
+
+```bash
+npm run add-admin -- --list                     # list current admins
+npm run add-admin -- person@thetrevorproject.org --remove  # remove admin access
+```
+
+**Without the script** (from the Firebase console): in **Firestore Database**, open the `admins` collection and add a document whose **Document ID is the email address in lowercase** (for example `person@thetrevorproject.org`). It can be empty or have an `email` field. Delete the document to remove access.
+
+**Firestore rules:** whenever `firestore.rules` changes, publish it again with `npm run deploy:rules`.
 
 ## Privacy Notes
 
 - User safety plan data is stored only in the browser session
-- Admin content is stored locally in the browser for the prototype version
-- No database or server-side user storage is used in the current implementation
+- Admin content (texts, resources, wizard questions) is stored in Firestore; only admins can change it
+- Visitors don't need an account, and their safety plans are never sent to the database
 
 ## Deployment Notes
 

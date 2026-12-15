@@ -1,3 +1,4 @@
+import { normalizePlan } from '../data/defaultConfig';
 import type { SafetyPlanData } from '../types/app';
 
 const STORAGE_KEY = 'safety-plan-data';
@@ -6,7 +7,13 @@ const STEP_STORAGE_KEY = 'safety-plan-step';
 export function loadPlan(): SafetyPlanData | null {
   if (typeof window === 'undefined') return null;
   const raw = window.sessionStorage.getItem(STORAGE_KEY);
-  return raw ? (JSON.parse(raw) as SafetyPlanData) : null;
+  if (!raw) return null;
+  // Plans saved by an older version (one fixed field per question) are converted to the current shape.
+  try {
+    return normalizePlan(JSON.parse(raw));
+  } catch {
+    return null;
+  }
 }
 
 export function savePlan(plan: SafetyPlanData) {

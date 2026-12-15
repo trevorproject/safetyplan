@@ -12,12 +12,9 @@ import { renderResponsive, BREAKPOINTS } from '../test/responsive';
 import type { SafetyPlanData } from '../types/app';
 
 const plan: SafetyPlanData = {
-  warningSigns: ['Crying', 'My own sign'],
-  copingStrategies: ['Writing'],
-  supports: [],
-  environment: [],
-  answers: { warningSigns: [''], copingStrategies: [''], supports: [''], environment: [''] },
-  message: 'Hello',
+  answers: {},
+  selected: { 'warning-signs': ['Crying', 'My own sign'], coping: ['Writing'] },
+  texts: { message: 'Hello' },
 };
 
 // fireEvent rather than userEvent: the desktop dropdown closes on mouseleave, and
@@ -145,12 +142,12 @@ describe('wizard answers across a language switch', () => {
   });
 
   it('keeps what the user wrote exactly as typed', () => {
-    savePlan({ ...plan, answers: { ...plan.answers, warningSigns: ['I go quiet'] } });
+    savePlan({ ...plan, answers: { 'warning-signs': ['I go quiet'] } });
     renderResponsive(<WizardPage />, BREAKPOINTS.lg);
 
     switchLanguage('Español', 'Language');
     expect(screen.getByRole('textbox', { name: 'Señal de advertencia 1' })).toHaveValue('I go quiet');
-    expect(loadPlan()?.answers.warningSigns).toEqual(['I go quiet']);
+    expect(loadPlan()?.answers['warning-signs']).toEqual(['I go quiet']);
   });
 
   it('saves the translated answers, so later steps show them as selected', () => {
@@ -158,21 +155,21 @@ describe('wizard answers across a language switch', () => {
     renderResponsive(<WizardPage />, BREAKPOINTS.lg);
 
     switchLanguage('Español', 'Language');
-    expect(loadPlan()?.copingStrategies).toEqual(['Escribir']);
+    expect(loadPlan()?.selected.coping).toEqual(['Escribir']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
     expect(screen.getByRole('button', { name: 'Escribir' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('lets the user unselect an answer chosen in the other language', () => {
-    savePlan({ ...plan, warningSigns: ['Crying'] });
+    savePlan({ ...plan, selected: { ...plan.selected, 'warning-signs': ['Crying'] } });
     renderResponsive(<WizardPage />, BREAKPOINTS.lg);
     switchLanguage('Español', 'Language');
     fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Escribir' }));
     expect(screen.getByRole('button', { name: 'Escribir' })).toHaveAttribute('aria-pressed', 'false');
-    expect(loadPlan()?.copingStrategies).toEqual([]);
+    expect(loadPlan()?.selected.coping).toEqual([]);
   });
 });
 

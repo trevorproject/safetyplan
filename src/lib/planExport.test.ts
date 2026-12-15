@@ -1,35 +1,44 @@
 import { describe, it, expect, vi } from 'vitest';
 import { buildPlanText, buildPlanTextFile, planSectionsFor, saveFile } from './planExport';
 import { completedPlanHeroContent, finishedPlanContent, reminderCardContent } from '../data/completedPlanContent';
+import { defaultConfig } from '../data/defaultConfig';
 import type { SafetyPlanData } from '../types/app';
 
 const content = { completedPlanHeroContent, reminderCardContent, finishedPlanContent };
+const steps = defaultConfig.en.wizardSteps;
 
 const plan: SafetyPlanData = {
-  warningSigns: ['Crying'],
-  copingStrategies: [],
-  supports: [],
-  environment: [],
-  answers: { warningSigns: ['I go quiet', ''], copingStrategies: ['Caminar con mi perro'], supports: [''], environment: [''] },
-  message: '  Remember: this feeling passes.  ',
+  answers: { 'warning-signs': ['I go quiet', ''], coping: ['Caminar con mi perro'], supports: [''], environment: [''] },
+  selected: { 'warning-signs': ['Crying'] },
+  texts: { message: '  Remember: this feeling passes.  ' },
 };
 
 describe('planSectionsFor', () => {
   it('puts written answers before picked suggestions and drops empty sections', () => {
-    expect(planSectionsFor(plan, finishedPlanContent.sections)).toEqual([
-      { field: 'warningSigns', label: 'Warning Signs', items: ['I go quiet', 'Crying'] },
-      { field: 'copingStrategies', label: 'Coping Strategies', items: ['Caminar con mi perro'] },
+    expect(planSectionsFor(plan, steps)).toEqual([
+      { id: 'warning-signs', label: 'Warning Signs', type: 'list', items: ['I go quiet', 'Crying'] },
+      { id: 'coping', label: 'Coping Strategies', type: 'list', items: ['Caminar con mi perro'] },
+      { id: 'message', label: 'Notes', type: 'text', items: ['Remember: this feeling passes.'] },
     ]);
   });
 
   it('returns nothing without a plan', () => {
-    expect(planSectionsFor(null, finishedPlanContent.sections)).toEqual([]);
+    expect(planSectionsFor(null, steps)).toEqual([]);
+  });
+
+  it('follows the order of the questions and uses their plan headings', () => {
+    const reordered = [{ ...steps[1], planLabel: 'What helps' }, steps[0]];
+    expect(planSectionsFor(plan, reordered).map(({ label }) => label)).toEqual(['What helps', 'Warning Signs']);
+  });
+
+  it('leaves out answers to questions that were removed', () => {
+    expect(planSectionsFor(plan, [steps[1]]).map(({ id }) => id)).toEqual(['coping']);
   });
 });
 
 describe('buildPlanText', () => {
   it('lists every section with its answers and the notes', () => {
-    expect(buildPlanText(plan, finishedPlanContent)).toBe(
+    expect(buildPlanText(plan, finishedPlanContent, steps)).toBe(
       [
         'My Safety Plan',
         '',
@@ -49,7 +58,7 @@ describe('buildPlanText', () => {
 
 describe('buildPlanTextFile', () => {
   it('is UTF-8 text with the plan followed by the crisis reminder', async () => {
-    const blob = buildPlanTextFile(plan, content);
+    const blob = buildPlanTextFile(plan, content, steps);
     expect(blob.type).toBe('text/plain;charset=utf-8');
     const bytes = new Uint8Array(await blob.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);

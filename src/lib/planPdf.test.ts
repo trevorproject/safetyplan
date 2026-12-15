@@ -3,22 +3,21 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildPlanPdf } from './planPdf';
 import { completedPlanHeroContent, finishedPlanContent, reminderCardContent } from '../data/completedPlanContent';
+import { defaultConfig } from '../data/defaultConfig';
 import type { SafetyPlanData } from '../types/app';
 
 const content = { completedPlanHeroContent, reminderCardContent, finishedPlanContent };
+const steps = defaultConfig.en.wizardSteps;
 
 const plan: SafetyPlanData = {
-  warningSigns: ['Crying'],
-  copingStrategies: ['Listening to music'],
-  supports: [],
-  environment: [],
   answers: {
-    warningSigns: ['I stop answering messages'],
-    copingStrategies: ['Caminar con mi perro alrededor de la cuadra, despacio y sin prisa'],
+    'warning-signs': ['I stop answering messages'],
+    coping: ['Caminar con mi perro alrededor de la cuadra, despacio y sin prisa'],
     supports: [''],
     environment: [''],
   },
-  message: 'Remember: this feeling passes.\nYou are not alone.',
+  selected: { 'warning-signs': ['Crying'], coping: ['Listening to music'] },
+  texts: { message: 'Remember: this feeling passes.\nYou are not alone.' },
 };
 
 // jsdom can't fetch the Vite asset URLs, so serve the font files from disk.
@@ -42,37 +41,37 @@ function pageCount(source: string) {
 
 describe('buildPlanPdf', () => {
   it('produces a PDF document', async () => {
-    const blob = await buildPlanPdf(plan, content, 'en');
+    const blob = await buildPlanPdf(plan, content, 'en', steps);
     expect(blob.type).toBe('application/pdf');
     expect((await pdfSource(blob)).startsWith('%PDF-')).toBe(true);
   });
 
   it('embeds the app fonts so the layout and accents look the same on every reader', async () => {
-    const source = await pdfSource(await buildPlanPdf(plan, content, 'es'));
+    const source = await pdfSource(await buildPlanPdf(plan, content, 'es', steps));
     expect(source).toMatch(/\/FontFile2/);
     expect(source).toMatch(/Manrope/);
     expect(source).toMatch(/Caveat/);
   });
 
   it('starts with The Trevor Project logo, like the printed page', async () => {
-    const source = await pdfSource(await buildPlanPdf(plan, content, 'en'));
+    const source = await pdfSource(await buildPlanPdf(plan, content, 'en', steps));
     expect(source).toMatch(/\/Subtype \/Image/);
   });
 
   it('keeps the metadata to a title, with no author, subject or keywords', async () => {
-    const source = await pdfSource(await buildPlanPdf(plan, content, 'en'));
+    const source = await pdfSource(await buildPlanPdf(plan, content, 'en', steps));
     expect(source).toContain(`/Title (${finishedPlanContent.shareSubject})`);
     expect(source).not.toMatch(/\/(Author|Subject|Keywords) \(/);
     expect(source).toMatch(/\/CreationDate \(D:\d{8}000000\+00'00'\)/);
   });
 
   it('flows a long plan onto more pages instead of cutting it off', async () => {
-    const short = pageCount(await pdfSource(await buildPlanPdf(plan, content, 'en')));
+    const short = pageCount(await pdfSource(await buildPlanPdf(plan, content, 'en', steps)));
     const longPlan = {
       ...plan,
-      answers: { ...plan.answers, warningSigns: Array.from({ length: 60 }, (_, i) => `Warning sign number ${i + 1}`) },
+      answers: { ...plan.answers, 'warning-signs': Array.from({ length: 60 }, (_, i) => `Warning sign number ${i + 1}`) },
     };
-    const long = pageCount(await pdfSource(await buildPlanPdf(longPlan, content, 'en')));
+    const long = pageCount(await pdfSource(await buildPlanPdf(longPlan, content, 'en', steps)));
     expect(short).toBe(1);
     expect(long).toBeGreaterThan(1);
   });
@@ -82,7 +81,7 @@ describe('buildPlanPdf', () => {
     vi.resetModules();
     const { buildPlanPdf: freshBuildPlanPdf } = await import('./planPdf');
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));
-    await expect(freshBuildPlanPdf(plan, content, 'en')).rejects.toThrow();
-    await expect(freshBuildPlanPdf(plan, content, 'en')).resolves.toBeInstanceOf(Blob);
+    await expect(freshBuildPlanPdf(plan, content, 'en', steps)).rejects.toThrow();
+    await expect(freshBuildPlanPdf(plan, content, 'en', steps)).resolves.toBeInstanceOf(Blob);
   });
 });
