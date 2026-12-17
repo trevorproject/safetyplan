@@ -141,7 +141,90 @@ npm run add-admin -- person@thetrevorproject.org --remove  # remove admin access
 
 ## Deployment Notes
 
-The app is intended for deployment on Vercel-style hosting. The current design assumes HTTPS and avoids third-party tracking.
+The app assumes HTTPS and avoids third-party tracking. It can be deployed publicly (e.g. Vercel, Firebase Hosting) or privately within Google Cloud using App Engine protected by Identity-Aware Proxy (IAP).
+
+### Deploy to Google App Engine (Private / Authenticated with IAP)
+
+The app can be hosted as an App Engine Standard static site secured behind Google Cloud **Identity-Aware Proxy (IAP)**, ensuring that only authenticated users from your organization (or specific Google accounts) can access it.
+
+#### 1. Prerequisites
+- Google Cloud SDK (`gcloud` CLI) installed and authenticated:
+  ```bash
+  gcloud auth login
+  gcloud config set project YOUR_PROJECT_ID
+  ```
+
+#### 2. One-Time Setup (Per GCP Project)
+
+1. **Create the deployment staging bucket** (in your App Engine region, e.g., `us-east1`):
+   ```bash
+   gcloud storage buckets create gs://staging.YOUR_PROJECT_ID.appspot.com --location=us-east1
+   ```
+
+2. **Create the App Engine runtime service account:**
+   ```bash
+   # Create the service account
+   gcloud iam service-accounts create appengine-runtime-sa \
+     --description="Runtime service account for App Engine services" \
+     --display-name="App Engine Runtime SA"
+
+   # Grant logging permissions
+   gcloud projects add-iam-policy-binding YOUR_PROJECT_ID \
+     --member="serviceAccount:appengine-runtime-sa@YOUR_PROJECT_ID.iam.gserviceaccount.com" \
+     --role="roles/logging.logWriter"
+
+   # Grant yourself permission to deploy with this service account
+   gcloud iam service-accounts add-iam-policy-binding appengine-runtime-sa@YOUR_PROJECT_ID.iam.gserviceaccount.com \
+     --member="user:your-email@thetrevorproject.org" \
+     --role="roles/iam.serviceAccountUser"
+   ```
+
+3. **Deploy the `default` service placeholder** (if your project has no App Engine services deployed yet):
+   App Engine requires a `default` service before any named service can be uploaded:
+   ```bash
+   gcloud app deploy app-default.yaml
+   ```
+
+#### 3. Build and Deploy the App
+
+Run the build and deploy script:
+```bash
+npm run deploy:appengine
+```
+This builds the application locally (`npm run build`) and uploads the `dist/` bundle to the `safety-plan` App Engine service using [app.yaml](./app.yaml).
+
+The service URL will be:
+```text
+https://safety-plan-dot-YOUR_PROJECT_ID.REGION_ID.r.appspot.com
+```
+
+#### 4. Restrict Access with Identity-Aware Proxy (IAP)
+
+1. **Configure OAuth Consent Screen** (one-time):
+   - In GCP Console, go to **APIs & Services → OAuth consent screen**.
+   - Choose **Internal** (restricts logins to your Google Workspace organization) or **External** (with Test Users).
+   - Fill in app details and save.
+
+2. **Enable IAP:**
+   - In GCP Console, go to **Security → Identity-Aware Proxy**.
+   - Under the **App Engine app** section, find the `safety-plan` service and toggle **IAP** to **ON**.
+   - Or via CLI:
+     ```bash
+     gcloud iap web enable --resource-type=app-engine --service=safety-plan
+     ```
+
+3. **Grant Access to Users or the Organization:**
+   - In the IAP console, select `safety-plan`, click **Add Principal** on the right panel.
+   - Add users, Google Groups, or the entire organization domain (e.g. `domain:thetrevorproject.org`).
+   - Assign the role: **IAP-secured Web App User** (`roles/iap.httpsResourceAccessor`).
+   - Or via CLI:
+     ```bash
+     gcloud iap web add-iam-policy-binding \
+       --resource-type=app-engine \
+       --service=safety-plan \
+       --member='domain:thetrevorproject.org' \
+       --role='roles/iap.httpsResourceAccessor'
+     ```
 
 ### Deploy to Vercel
 
