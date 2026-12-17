@@ -1,0 +1,32 @@
+# Git and tool configurations
+.git/
+.gitignore
+.gcloudignore
+.github/
+
+# Development dependencies and source code (not needed since App Engine serves static dist/)
+node_modules/
+src/
+public/
+scripts/
+test/
+.vscode/
+
+# Secrets and local environment files
+.env
+.env.*
+serviceAccountKey.json
+
+# Test and coverage artifacts
+coverage/
+*.log
+
+# Build & lint configs (build happens locally before deploy)
+tsconfig*.json
+eslint.config.js
+vite.config.ts
+vitest.config.ts
+
+# Explicitly include the built distribution directory
+!dist/
+!dist/**

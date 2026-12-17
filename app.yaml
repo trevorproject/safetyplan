@@ -1,0 +1,31 @@
+service: safety-plan
+runtime: nodejs22
+instance_class: F1
+service_account: appengine-runtime-sa@trevor-project-dev.iam.gserviceaccount.com
+
+build_env_variables:
+  GOOGLE_NODE_RUN_SCRIPTS: ""
+
+automatic_scaling:
+  max_instances: 2
+
+handlers:
+  # Vite build outputs static assets with content hashes into /assets
+  - url: /assets
+    static_dir: dist/assets
+    secure: always
+    expiration: "30d"
+
+  # Static files placed in root of dist (favicons, images, robots.txt, etc.)
+  - url: /(.*\.(ico|jpg|jpeg|png|svg|webp|txt|json|xml|webmanifest))$
+    static_files: dist/\1
+    upload: dist/(.*\.(ico|jpg|jpeg|png|svg|webp|txt|json|xml|webmanifest))$
+    secure: always
+
+  # Single Page Application (SPA) routing fallback
+  # Serves index.html for all client-side routes (/wizard, /resources, /plan, /admin, etc.)
+  - url: /.*
+    static_files: dist/index.html
+    upload: dist/index.html
+    secure: always
+    expiration: "0s"

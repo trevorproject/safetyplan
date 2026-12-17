@@ -14,7 +14,9 @@
     "add-resource": "node scripts/addResource.cjs",
     "seed-resources": "node scripts/seedResources.cjs",
     "add-admin": "node scripts/addAdmin.cjs",
-    "deploy:rules": "firebase deploy --only firestore:rules"
+    "deploy:rules": "firebase deploy --only firestore:rules",
+    "deploy:appengine": "npm run build && gcloud app deploy app.yaml",
+    "gcp-build": ""
   },
   "dependencies": {
     "@fontsource/caveat": "^5.3.0",
