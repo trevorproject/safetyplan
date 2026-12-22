@@ -7,6 +7,7 @@ import { LANGUAGE_OPTIONS, useLanguage, type Language } from '../context/languag
 import type { Region } from '../context/region';
 import { signInErrorCode, useAdminAuth, type SignInError } from '../hooks/useAdminAuth';
 import { MainTextsEditor } from '../components/admin/MainTextsEditor';
+import { PurposeVideoEditor } from '../components/admin/PurposeVideoEditor';
 import { ResourcesEditor } from '../components/admin/ResourcesEditor';
 import { QuestionsEditor } from '../components/admin/QuestionsEditor';
 import { TabList } from '../components/admin/TabList';
@@ -20,7 +21,7 @@ import {
   STATUS_CLASS,
 } from '../components/admin/adminStyles';
 
-const SECTIONS = ['texts', 'resources', 'questions'] as const;
+const SECTIONS = ['texts', 'video', 'resources', 'questions'] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** Global first: it is the base every region starts from. */
@@ -95,7 +96,7 @@ function GoogleSignIn({ onSignIn }: { onSignIn: () => Promise<void> }) {
 /**
  * The admin configuration page (/admin), with the site's own navbar, footer,
  * fonts and colors. Admins sign in with their Google account; the main card
- * picks what to edit (main page texts, resources, wizard questions) and the
+ * picks what to edit (main page texts, purpose video, resources, wizard questions) and the
  * Language and Region tabs under it pick which version of it. Everything is
  * saved to Firestore and shows for every visitor. Who is an admin is decided
  * by the `admins` collection, which the Firestore rules also check on every write.
@@ -211,6 +212,7 @@ export function AdminPage() {
           hidden={item !== section}
         >
           {item === 'texts' && <MainTextsEditor scope={scope} />}
+          {item === 'video' && <PurposeVideoEditor scope={scope} />}
           {item === 'resources' && <ResourcesEditor scope={scope} />}
           {item === 'questions' && <QuestionsEditor scope={scope} />}
         </div>

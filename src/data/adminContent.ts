@@ -9,7 +9,7 @@ import type { Region } from '../context/region';
 export const adminContent = {
   login: {
     heading: 'Admin configuration',
-    body: 'Sign in with your admin Google account to edit the main page texts, the crisis resources and the wizard questions.',
+    body: 'Sign in with your admin Google account to edit the main page texts, the purpose video, the crisis resources and the wizard questions.',
     googleLabel: 'Sign in with Google',
     googleHint: 'A Google window opens; choose the account an existing admin added.',
     pendingLabel: 'Waiting for Google…',
@@ -43,6 +43,7 @@ export const adminContent = {
   },
   tabs: {
     texts: 'Main page texts',
+    video: 'Purpose video',
     resources: 'Resources',
     questions: 'Wizard questions',
   },
@@ -51,6 +52,24 @@ export const adminContent = {
   saved: 'Saved. The site now shows your changes.',
   saveError: 'We could not save your changes. Check your connection and try again.',
   loadError: 'We could not load the current content. Check your connection and reload the page.',
+  video: {
+    heading: 'Purpose video',
+    body: 'The video under the home page’s intro. Paste a YouTube or Vimeo link, or a direct https link to an .mp4, .webm or .ogg file. Each language has its own link: paste the same one in both to show it to everyone. Without a link the home page shows no video area.',
+    urlLabel: 'Video link',
+    previewLabel: 'Open the home page',
+    previewHeading: 'Preview',
+    saveLabel: 'Save video',
+    useGlobalLabel: 'Use Global video',
+    removeLabel: 'Remove video',
+    changedForRegion: (region: string) => `Changed for ${region}`,
+    unsavedChanges: 'You have unsaved changes.',
+    playable: 'This video plays on the home page.',
+    none: 'No video: the home page shows no video area.',
+    usesGlobal: 'No link of its own: visitors here see the Global video.',
+    notPlayable: 'This link can’t be played. Use a YouTube or Vimeo video link, or a direct https link to an .mp4, .webm or .ogg file.',
+    problemsHeading: 'Fix these links before saving:',
+    problemAt: (language: string, region: string) => `${language} · ${region}`,
+  },
   texts: {
     heading: 'Main page texts',
     body: 'The texts of the home page’s intro, photo and features sections. Leave a field as it is to keep the text shown in its placeholder; clearing a field also brings it back. Your edits are kept while you switch tabs, and one save publishes all of them.',
@@ -180,7 +199,7 @@ const en = adminContent;
 const es: typeof en = {
   login: {
     heading: 'Configuración del administrador',
-    body: 'Inicia sesión con tu cuenta de Google de administrador para editar los textos de la página principal, los recursos de crisis y las preguntas del asistente.',
+    body: 'Inicia sesión con tu cuenta de Google de administrador para editar los textos de la página principal, el video de propósito, los recursos de crisis y las preguntas del asistente.',
     googleLabel: 'Iniciar sesión con Google',
     googleHint: 'Se abrirá una ventana de Google; elige la cuenta que agregó una persona administradora.',
     pendingLabel: 'Esperando a Google…',
@@ -214,6 +233,7 @@ const es: typeof en = {
   },
   tabs: {
     texts: 'Textos de la página principal',
+    video: 'Video de propósito',
     resources: 'Recursos',
     questions: 'Preguntas del asistente',
   },
@@ -222,6 +242,24 @@ const es: typeof en = {
   saved: 'Guardado. El sitio ya muestra tus cambios.',
   saveError: 'No pudimos guardar tus cambios. Revisa tu conexión e inténtalo de nuevo.',
   loadError: 'No pudimos cargar el contenido actual. Revisa tu conexión y vuelve a cargar la página.',
+  video: {
+    heading: 'Video de propósito',
+    body: 'El video bajo la introducción de la página de inicio. Pega un enlace de YouTube o Vimeo, o un enlace https directo a un archivo .mp4, .webm u .ogg. Cada idioma tiene su propio enlace: pega el mismo en ambos para mostrarlo a todas las personas. Sin enlace, la página de inicio no muestra el área del video.',
+    urlLabel: 'Enlace del video',
+    previewLabel: 'Abrir la página de inicio',
+    previewHeading: 'Vista previa',
+    saveLabel: 'Guardar video',
+    useGlobalLabel: 'Usar el video Global',
+    removeLabel: 'Quitar el video',
+    changedForRegion: (region: string) => `Modificado para ${region}`,
+    unsavedChanges: 'Tienes cambios sin guardar.',
+    playable: 'Este video se reproduce en la página de inicio.',
+    none: 'Sin video: la página de inicio no muestra el área del video.',
+    usesGlobal: 'Sin enlace propio: las personas de aquí ven el video Global.',
+    notPlayable: 'Este enlace no se puede reproducir. Usa un enlace de un video de YouTube o Vimeo, o un enlace https directo a un archivo .mp4, .webm u .ogg.',
+    problemsHeading: 'Corrige estos enlaces antes de guardar:',
+    problemAt: (language: string, region: string) => `${language} · ${region}`,
+  },
   texts: {
     heading: 'Textos de la página principal',
     body: 'Los textos de las secciones de introducción, foto y características de la página de inicio. Deja un campo como está para conservar el texto que aparece de ejemplo; si lo vacías, también vuelve. Tus cambios se conservan al cambiar de pestaña y se publican todos juntos al guardar.',
