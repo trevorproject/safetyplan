@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { IntroSection } from './IntroSection';
-import { introContent } from '../../data/welcomeContent';
+import { introContent, purposeVideoLabel } from '../../data/welcomeContent';
+import { SiteConfigContext, type SiteConfigContextValue } from '../../context/siteConfig';
+import { defaultQuestions } from '../../data/defaultConfig';
 import {
   atEachBreakpoint,
   renderResponsive,
@@ -37,11 +40,10 @@ describe('IntroSection responsiveness', () => {
     expect(script.className).not.toMatch(/text-\[\d+px\]/);
   });
 
-  it('grows the media placeholder from mobile to desktop height', () => {
+  it('shows no video area (and no placeholder) when no video is configured', () => {
     const { container } = renderResponsive(<IntroSection />, BREAKPOINTS.lg);
-    const classes = getClassSet(container);
-    expect(classes.has('h-[300px]')).toBe(true);
-    expect(classes.has('lg:h-[580px]')).toBe(true);
+    expect(container.querySelector('iframe, video')).toBeNull();
+    expect(getClassSet(container).has('bg-[#d9d9d9]')).toBe(false);
   });
 
   it('keeps section padding responsive and content overflow-safe', () => {
@@ -49,5 +51,47 @@ describe('IntroSection responsiveness', () => {
     expectResponsiveHorizontalPadding(container);
     expectHasMaxWidthContainer(container);
     expectResponsiveBaseline(container);
+  });
+});
+
+describe('IntroSection purpose video', () => {
+  const renderWithVideo = (url: string) => {
+    const value: SiteConfigContextValue = {
+      questions: defaultQuestions,
+      texts: {},
+      videoUrls: { en: url },
+      stored: { questions: {}, texts: {}, videos: {} },
+      setQuestions: () => {},
+      setTexts: () => {},
+      setVideos: () => {},
+    };
+    return render(
+      <MemoryRouter>
+        <SiteConfigContext.Provider value={value}>
+          <IntroSection />
+        </SiteConfigContext.Provider>
+      </MemoryRouter>,
+    );
+  };
+
+  it('plays a YouTube link in a privacy-enhanced embedded player that fills the width at 16:9', () => {
+    renderWithVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    const player = screen.getByTitle(purposeVideoLabel);
+    expect(player.tagName).toBe('IFRAME');
+    expect(player).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0');
+    expect(player.parentElement).toHaveClass('aspect-video', 'w-full');
+  });
+
+  it('plays a video file in the browser player, without autoplay', () => {
+    renderWithVideo('https://cdn.example.org/purpose.mp4');
+    const player = screen.getByLabelText(purposeVideoLabel);
+    expect(player.tagName).toBe('VIDEO');
+    expect(player).toHaveAttribute('controls');
+    expect(player).not.toHaveAttribute('autoplay');
+  });
+
+  it('shows nothing for a link that cannot be played', () => {
+    const { container } = renderWithVideo('https://example.org/about');
+    expect(container.querySelector('iframe, video')).toBeNull();
   });
 });

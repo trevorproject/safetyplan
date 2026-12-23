@@ -2,6 +2,7 @@ import { deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firest
 import { db } from '../firebase';
 import { LANGUAGE_OPTIONS, type Language } from '../context/language';
 import { REGION_CODES, type Region } from '../context/region';
+import { parseVideoUrl } from './purposeVideo';
 import type { QuestionType, WizardQuestion } from '../types/app';
 
 /**
@@ -19,9 +20,14 @@ import type { QuestionType, WizardQuestion } from '../types/app';
  *   `{ questions: WizardQuestion[] }`, a whole list of wizard questions. A
  *   region without its own list uses the Global one, and Global without one
  *   uses `defaultQuestions` (src/data/defaultConfig.ts).
+ * - `siteConfig/video`: `{ urls: { global: { en: link, es: link }, us: {...}, mx: {...} } }`,
+ *   the home page's purpose video (MPI-250). A visitor in Mexico sees the
+ *   Mexico link for their language, else the Global one; with neither, the
+ *   home page shows no video.
  */
 export const SITE_CONFIG_COLLECTION = 'siteConfig';
 export const CONTENT_DOC_ID = 'content';
+export const VIDEO_DOC_ID = 'video';
 export const WIZARD_DOC_IDS: Record<Region, string> = { global: 'wizard', us: 'wizard-us', mx: 'wizard-mx' };
 
 /** Changed texts per language, keyed by the text's path in the content object (e.g. `heroContent.cta.label`). */
@@ -32,6 +38,9 @@ export type RegionalTextOverrides = Partial<Record<Region, TextOverrides>>;
 
 /** Saved question lists per region; a region that is missing uses Global's (and Global, the defaults). */
 export type RegionalQuestions = Partial<Record<Region, WizardQuestion[]>>;
+
+/** Purpose video links per region, then per language; a missing one uses Global's. */
+export type RegionalVideoUrls = Partial<Record<Region, Partial<Record<Language, string>>>>;
 
 const LANGUAGES = LANGUAGE_OPTIONS.map((option) => option.code);
 
@@ -126,6 +135,31 @@ export function textsForRegion(texts: RegionalTextOverrides, region: Region): Te
 /** The questions a visitor in `region` is asked: that region's list, else Global's, else `fallback`. */
 export function questionsForRegion(questions: RegionalQuestions, region: Region, fallback: WizardQuestion[]): WizardQuestion[] {
   return questions[region] ?? questions.global ?? fallback;
+}
+
+/**
+ * Reads `urls` from `siteConfig/video`, keeping only links a player can play
+ * (see parseVideoUrl), trimmed, in known regions and languages.
+ */
+export function parseVideoUrls(value: unknown): RegionalVideoUrls {
+  const result: RegionalVideoUrls = {};
+  if (!isRecord(value)) return result;
+  for (const region of REGION_CODES) {
+    const urls = value[region];
+    if (!isRecord(urls)) continue;
+    const clean: Partial<Record<Language, string>> = {};
+    for (const language of LANGUAGES) {
+      const url = urls[language];
+      if (typeof url === 'string' && parseVideoUrl(url)) clean[language] = url.trim();
+    }
+    if (Object.keys(clean).length > 0) result[region] = clean;
+  }
+  return result;
+}
+
+/** The video link a visitor in `region` gets for each language: that region's, else Global's. */
+export function videoUrlsForRegion(urls: RegionalVideoUrls, region: Region): Partial<Record<Language, string>> {
+  return { ...urls.global, ...urls[region] };
 }
 
 function readLocalizedText(value: unknown): Record<Language, string> {
@@ -266,15 +300,22 @@ export interface StoredSiteConfig {
   /** Saved question lists; unusable ones are left out, so the region falls back to Global or the defaults. */
   questions: RegionalQuestions;
   texts: RegionalTextOverrides;
+  videos: RegionalVideoUrls;
 }
 
 /** Reads every `siteConfig` document. Throws when Firestore can't be reached. */
 export async function fetchSiteConfig(): Promise<StoredSiteConfig> {
   const firestore = requireDb();
+  // The video is read on its own: if it can't be (e.g. rules not deployed yet), the texts and questions still load.
+  const video = getDoc(doc(firestore, SITE_CONFIG_COLLECTION, VIDEO_DOC_ID)).catch((error) => {
+    console.warn('Could not load the purpose video.', error);
+    return null;
+  });
   const [content, ...wizards] = await Promise.all([
     getDoc(doc(firestore, SITE_CONFIG_COLLECTION, CONTENT_DOC_ID)),
     ...REGION_CODES.map((region) => getDoc(doc(firestore, SITE_CONFIG_COLLECTION, WIZARD_DOC_IDS[region]))),
   ]);
+  const videoSnap = await video;
   const questions: RegionalQuestions = {};
   REGION_CODES.forEach((region, index) => {
     const snap = wizards[index];
@@ -284,7 +325,22 @@ export async function fetchSiteConfig(): Promise<StoredSiteConfig> {
   return {
     texts: content.exists() ? parseRegionalTextOverrides(content.data()?.texts) : {},
     questions,
+    videos: videoSnap?.exists() ? parseVideoUrls(videoSnap.data()?.urls) : {},
   };
+}
+
+/**
+ * Replaces the purpose video links of every region (admins only). Throws if a
+ * link can't be played, so the home page never gets one it would have to hide.
+ */
+export async function saveVideoUrls(urls: RegionalVideoUrls) {
+  const clean = parseVideoUrls(urls);
+  for (const region of REGION_CODES) {
+    for (const language of LANGUAGES) {
+      if (urls[region]?.[language]?.trim() && clean[region]?.[language] === undefined) throw new Error('A video link cannot be played');
+    }
+  }
+  await setDoc(doc(requireDb(), SITE_CONFIG_COLLECTION, VIDEO_DOC_ID), { urls: clean, updatedAt: serverTimestamp() });
 }
 
 /** Replaces the main page texts the admins changed, for every region (admins only). */
