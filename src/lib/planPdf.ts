@@ -4,7 +4,7 @@ import manropeMediumUrl from '../assets/fonts/Manrope-Medium.ttf?url';
 import caveatUrl from '../assets/fonts/Caveat-Regular.ttf?url';
 // A black PNG of the one-line logo, cropped to the artwork: jsPDF can't read WebP, and the printed page uses the same file.
 import trevorLogoUrl from '../assets/ttp_logo_oneline_black.png?url';
-import { planSectionsFor, type CompletedPlanContent } from './planExport';
+import { planSectionsFor, type CompletedPlanContent, type QuestionHints } from './planExport';
 import type { SafetyPlanData, WizardStepConfig } from '../types/app';
 
 // The PDF mirrors the printed completed plan page: the black logo, the "Here is your plan" heading,
@@ -62,6 +62,7 @@ export async function buildPlanPdf(
   content: CompletedPlanContent,
   language: string,
   steps: WizardStepConfig[],
+  hints: QuestionHints = {},
 ): Promise<Blob> {
   const { completedPlanHeroContent: hero, finishedPlanContent, reminderCardContent: reminder } = content;
   const { fonts, logo } = await loadAssets();
@@ -139,21 +140,28 @@ export async function buildPlanPdf(
   doc.text(finishedPlanContent.shareSubject, innerX, y);
   y += 22;
 
-  const blocks: { heading: string; paragraphs: string[]; bullets: boolean }[] = planSectionsFor(plan, steps).map(({ label, type, items }) =>
-    type === 'list'
-      ? { heading: label, paragraphs: items, bullets: true }
-      : { heading: label, paragraphs: items.join('\n').split('\n'), bullets: false },
+  const blocks: { id: string; heading: string; paragraphs: string[]; bullets: boolean }[] = planSectionsFor(plan, steps).map(
+    ({ id, label, type, items }) =>
+      type === 'list'
+        ? { id, heading: label, paragraphs: items, bullets: true }
+        : { id, heading: label, paragraphs: items.join('\n').split('\n'), bullets: false },
   );
 
   const bulletIndent = 16;
-  blocks.forEach(({ heading, paragraphs, bullets }, index) => {
+  const hintSize = 10.5;
+  blocks.forEach(({ id, heading, paragraphs, bullets }, index) => {
     const textX = bullets ? innerX + bulletIndent : innerX;
     const textWidth = bullets ? innerWidth - bulletIndent : innerWidth;
     setText('Manrope', 'normal', 12);
     const wrapped = paragraphs.map((paragraph) => doc.splitTextToSize(paragraph, textWidth) as string[]);
+    // The same explanation the wizard's info tooltip gives, so the printed plan says what each question means.
+    const hint = hints[id];
+    setText('Manrope', 'normal', hintSize);
+    const hintLines = hint ? (doc.splitTextToSize(hint, innerWidth) as string[]) : [];
+    const hintHeight = hintLines.length ? 4 + hintLines.length * lineHeight(hintSize) : 0;
 
-    // Keep each heading together with the first line under it.
-    ensureCardSpace(18 + lineHeight(13.5) + lineHeight(12));
+    // Keep each heading together with its hint and the first line under it.
+    ensureCardSpace(18 + lineHeight(13.5) + hintHeight + lineHeight(12));
     if (index > 0) {
       doc.setDrawColor(COLORS.divider);
       doc.setLineWidth(1);
@@ -163,6 +171,14 @@ export async function buildPlanPdf(
     setText('Manrope', 'medium', 13.5);
     y += 13.5;
     doc.text(heading, innerX, y);
+    if (hintLines.length) {
+      setText('Manrope', 'normal', hintSize, COLORS.muted);
+      y += 4;
+      for (const line of hintLines) {
+        y += lineHeight(hintSize);
+        doc.text(line, innerX, y);
+      }
+    }
     y += 8;
 
     setText('Manrope', 'normal', 12);
