@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildPlanText, buildPlanTextFile, planSectionsFor, saveFile } from './planExport';
+import { buildPlanText, buildPlanTextFile, planSectionsFor, questionHintsFor, saveFile } from './planExport';
 import { completedPlanHeroContent, finishedPlanContent, reminderCardContent } from '../data/completedPlanContent';
 import { defaultConfig } from '../data/defaultConfig';
 import type { SafetyPlanData } from '../types/app';
@@ -12,6 +12,17 @@ const plan: SafetyPlanData = {
   selected: { 'warning-signs': ['Crying'] },
   texts: { message: '  Remember: this feeling passes.  ' },
 };
+
+describe('questionHintsFor', () => {
+  it('keys each tooltip text by its question and skips blank ones', () => {
+    expect(
+      questionHintsFor([
+        { stepId: 'coping', text: '  What quiets the noise. ' },
+        { stepId: 'supports', text: '   ' },
+      ]),
+    ).toEqual({ coping: 'What quiets the noise.' });
+  });
+});
 
 describe('planSectionsFor', () => {
   it('puts written answers before picked suggestions and drops empty sections', () => {
