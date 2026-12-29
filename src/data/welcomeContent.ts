@@ -33,6 +33,9 @@ export const introContent = {
   cta: { label: 'Build your plan', to: '/wizard#build-plan' },
 };
 
+/** Accessible name of the purpose video player (the link itself is set on the admin page). */
+export const purposeVideoLabel = 'Video: how a safety plan helps';
+
 export const heroContent = {
   heading: "Let's plan together",
   body: 'You are not alone in this. Build your own safety plan now or find immediate help.',
@@ -79,6 +82,7 @@ const en = {
   primaryNavAriaLabel,
   toggleMenuAriaLabel,
   introContent,
+  purposeVideoLabel,
   heroContent,
   featureContent,
   footerNavLinks,
@@ -112,6 +116,7 @@ const es: typeof en = {
     body: 'Un plan es una luz en la oscuridad. Descubre cómo te ayudamos a encontrar tu propio equilibrio cuando el mundo se pone difícil.',
     cta: { label: 'Crea tu plan', to: '/wizard#build-plan' },
   },
+  purposeVideoLabel: 'Video: cómo te ayuda un plan de seguridad',
   heroContent: {
     heading: 'Planeemos juntos',
     body: 'No estás por tu cuenta. Crea tu propio plan de seguridad ahora o encuentra ayuda inmediata.',

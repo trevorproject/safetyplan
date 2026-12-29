@@ -62,14 +62,16 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Main page texts for every region (`content`) and the wizard questions of
-    // Global (`wizard`), the US (`wizard-us`) and Mexico (`wizard-mx`): public
-    // content, read by every visitor, written only by admins.
+    // Main page texts for every region (`content`), the home page's purpose
+    // video links (`video`) and the wizard questions of Global (`wizard`), the
+    // US (`wizard-us`) and Mexico (`wizard-mx`): public content, read by every
+    // visitor, written only by admins.
     match /siteConfig/{docId} {
-      allow get: if docId in ['content', 'wizard', 'wizard-us', 'wizard-mx'];
+      allow get: if docId in ['content', 'video', 'wizard', 'wizard-us', 'wizard-mx'];
       allow create, update: if isAdmin()
         && (
           (docId == 'content' && request.resource.data.texts is map)
+          || (docId == 'video' && request.resource.data.urls is map)
           || (docId in ['wizard', 'wizard-us', 'wizard-mx']
               && request.resource.data.questions is list
               && request.resource.data.questions.size() > 0)

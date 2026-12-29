@@ -126,7 +126,7 @@ describe('AdminPage sign-in', () => {
     const { user } = await openAsAdmin();
     expect(screen.getByText('Signed in as admin@thetrevorproject.org')).toBeInTheDocument();
     const sections = within(screen.getByRole('tablist', { name: 'What to edit' })).getAllByRole('tab');
-    expect(sections.map((tab) => tab.textContent)).toEqual(['Main page texts', 'Resources', 'Wizard questions']);
+    expect(sections.map((tab) => tab.textContent)).toEqual(['Main page texts', 'Purpose video', 'Resources', 'Wizard questions']);
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalled();
   });
@@ -261,6 +261,84 @@ describe('AdminPage main page texts', () => {
     const { user } = await openAsAdmin();
     await user.type(heading(), '!');
     await user.click(screen.getByRole('button', { name: 'Save texts' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not save your changes.');
+  });
+});
+
+describe('AdminPage purpose video', () => {
+  const link = () => within(visiblePanel()).getByLabelText('Video link');
+  const save = () => screen.getByRole('button', { name: 'Save video' });
+
+  async function openVideo(docs: Record<string, unknown> = {}) {
+    const opened = await openAsAdmin({ docs });
+    await pick(opened.user, 'What to edit', 'Purpose video');
+    return opened;
+  }
+
+  it('says there is no video until a link is added, then previews a playable one and saves it', async () => {
+    const { user } = await openVideo();
+    expect(within(visiblePanel()).getByText('No video: the home page shows no video area.')).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+
+    await user.type(link(), 'https://youtu.be/dQw4w9WgXcQ');
+    expect(within(visiblePanel()).getByText('This video plays on the home page.')).toBeInTheDocument();
+    expect(within(visiblePanel()).getByTitle('Video: how a safety plan helps')).toHaveAttribute(
+      'src',
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0',
+    );
+
+    await user.click(save());
+    await waitFor(() => expect(written('siteConfig/video')).toBeDefined());
+    expect(written('siteConfig/video')?.urls).toEqual({ global: { en: 'https://youtu.be/dQw4w9WgXcQ' } });
+    expect(writtenPaths()).toEqual(['siteConfig/video']);
+    expect(await screen.findByText('Saved. The site now shows your changes.')).toBeInTheDocument();
+  });
+
+  it('flags a link that cannot be played and will not save it', async () => {
+    const { user } = await openVideo();
+    await user.type(link(), 'https://example.org/about');
+    expect(link()).toHaveAttribute('aria-invalid', 'true');
+    expect(within(visiblePanel()).getByText(/This link can’t be played/)).toBeInTheDocument();
+    expect(within(visiblePanel()).getByText('English · Global')).toBeInTheDocument();
+    expect(within(visiblePanel()).queryByTitle('Video: how a safety plan helps')).not.toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
+  it('lets a region use the Global video or its own, and removes the Global one', async () => {
+    const { user } = await openVideo({ 'siteConfig/video': { urls: { global: { en: 'https://vimeo.com/76979871' } } } });
+    await waitFor(() => expect(link()).toHaveValue('https://vimeo.com/76979871'));
+
+    await pick(user, 'Region', 'Mexico');
+    expect(link()).toHaveValue('');
+    expect(within(visiblePanel()).getByText('No link of its own: visitors here see the Global video.')).toBeInTheDocument();
+    await user.type(link(), 'https://cdn.example.org/mx.mp4');
+    expect(within(visiblePanel()).getByText('Changed for Mexico')).toBeInTheDocument();
+
+    await pick(user, 'Region', 'Global');
+    await user.click(within(visiblePanel()).getByRole('button', { name: 'Remove video' }));
+    expect(link()).toHaveValue('');
+
+    await user.click(save());
+    await waitFor(() => expect(written('siteConfig/video')).toBeDefined());
+    expect(written('siteConfig/video')?.urls).toEqual({ mx: { en: 'https://cdn.example.org/mx.mp4' } });
+  });
+
+  it('keeps a link per language', async () => {
+    const { user } = await openVideo();
+    await pick(user, 'Language', 'Español');
+    await user.type(link(), 'https://youtu.be/dQw4w9WgXcQ');
+    await pick(user, 'Language', 'English');
+    expect(link()).toHaveValue('');
+    await user.click(save());
+    await waitFor(() => expect(written('siteConfig/video')).toBeDefined());
+    expect(written('siteConfig/video')?.urls).toEqual({ global: { es: 'https://youtu.be/dQw4w9WgXcQ' } });
+  });
+
+  it('says so when the video could not be saved', async () => {
+    vi.mocked(setDoc).mockRejectedValueOnce(new Error('offline'));
+    const { user } = await openVideo();
+    await user.type(link(), 'https://youtu.be/dQw4w9WgXcQ');
+    await user.click(save());
     expect(await screen.findByRole('alert')).toHaveTextContent('We could not save your changes.');
   });
 });

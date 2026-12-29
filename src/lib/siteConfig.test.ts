@@ -7,6 +7,9 @@ import {
   fetchSiteConfig,
   listTextFields,
   makeUniqueId,
+  parseVideoUrls,
+  saveVideoUrls,
+  videoUrlsForRegion,
   parseQuestions,
   parseRegionalTextOverrides,
   parseTextOverrides,
@@ -173,6 +176,28 @@ describe('makeUniqueId', () => {
   });
 });
 
+describe('parseVideoUrls', () => {
+  it('keeps only playable links in known regions and languages', () => {
+    expect(
+      parseVideoUrls({
+        global: { en: 'https://youtu.be/dQw4w9WgXcQ', es: 'http://youtu.be/dQw4w9WgXcQ', fr: 'https://youtu.be/dQw4w9WgXcQ' },
+        mx: { es: 42 },
+        mars: { en: 'https://youtu.be/dQw4w9WgXcQ' },
+      }),
+    ).toEqual({ global: { en: 'https://youtu.be/dQw4w9WgXcQ' } });
+    expect(parseVideoUrls(null)).toEqual({});
+  });
+});
+
+describe('videoUrlsForRegion', () => {
+  it("uses the region's link for a language, else Global's", () => {
+    const urls = { global: { en: 'https://a.org/g.mp4', es: 'https://a.org/g-es.mp4' }, mx: { es: 'https://a.org/mx.mp4' } };
+    expect(videoUrlsForRegion(urls, 'mx')).toEqual({ en: 'https://a.org/g.mp4', es: 'https://a.org/mx.mp4' });
+    expect(videoUrlsForRegion(urls, 'us')).toEqual(urls.global);
+    expect(videoUrlsForRegion({}, 'global')).toEqual({});
+  });
+});
+
 describe('Firestore', () => {
   it('reads the saved texts and every region\'s questions, skipping unusable lists', async () => {
     const docs: Record<string, unknown> = {
@@ -180,16 +205,38 @@ describe('Firestore', () => {
       'siteConfig/wizard': { questions: defaultQuestions.slice(0, 2) },
       'siteConfig/wizard-mx': { questions: defaultQuestions.slice(4) },
       'siteConfig/wizard-us': { questions: [] },
+      'siteConfig/video': { urls: { global: { en: 'https://youtu.be/dQw4w9WgXcQ', es: 'not a video' } } },
     };
     vi.mocked(getDoc).mockImplementation((async (ref: { path: string }) => ({ exists: () => ref.path in docs, data: () => docs[ref.path] })) as never);
     expect(await fetchSiteConfig()).toEqual({
       texts: { global: { es: { heading: 'Hola' } } },
       questions: { global: defaultQuestions.slice(0, 2), mx: defaultQuestions.slice(4) },
+      videos: { global: { en: 'https://youtu.be/dQw4w9WgXcQ' } },
     });
   });
 
+  it('still loads the texts and questions when the video cannot be read', async () => {
+    const docs: Record<string, unknown> = { 'siteConfig/content': { texts: { global: { es: { heading: 'Hola' } } } } };
+    vi.mocked(getDoc).mockImplementation((async (ref: { path: string }) => {
+      if (ref.path === 'siteConfig/video') throw new Error('permission-denied');
+      return { exists: () => ref.path in docs, data: () => docs[ref.path] };
+    }) as never);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await fetchSiteConfig()).toEqual({ texts: { global: { es: { heading: 'Hola' } } }, questions: {}, videos: {} });
+    warn.mockRestore();
+  });
+
+  it('saves playable video links and refuses ones that cannot be played', async () => {
+    await saveVideoUrls({ global: { en: ' https://vimeo.com/76979871 ' }, mx: { es: 'https://cdn.example.org/purpose.mp4' } });
+    expect(setDoc).toHaveBeenLastCalledWith(
+      { path: 'siteConfig/video' },
+      { urls: { global: { en: 'https://vimeo.com/76979871' }, mx: { es: 'https://cdn.example.org/purpose.mp4' } }, updatedAt: 'SERVER_TIMESTAMP' },
+    );
+    await expect(saveVideoUrls({ us: { en: 'https://example.org/page' } })).rejects.toThrow();
+  });
+
   it('uses the defaults when nothing was saved', async () => {
-    expect(await fetchSiteConfig()).toEqual({ texts: {}, questions: {} });
+    expect(await fetchSiteConfig()).toEqual({ texts: {}, questions: {}, videos: {} });
   });
 
   it('saves texts and each region\'s questions, and refuses invalid questions', async () => {

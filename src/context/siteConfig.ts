@@ -1,7 +1,16 @@
 import { createContext, useContext, useMemo } from 'react';
 import { defaultQuestions, localizeQuestions } from '../data/defaultConfig';
-import { parseQuestions, parseRegionalTextOverrides, type RegionalQuestions, type RegionalTextOverrides, type TextOverrides } from '../lib/siteConfig';
-import { useLanguage } from './language';
+import {
+  parseQuestions,
+  parseRegionalTextOverrides,
+  parseVideoUrls,
+  type RegionalQuestions,
+  type RegionalTextOverrides,
+  type RegionalVideoUrls,
+  type TextOverrides,
+} from '../lib/siteConfig';
+import { parseVideoUrl, type VideoSource } from '../lib/purposeVideo';
+import { useLanguage, type Language } from './language';
 import { REGION_CODES, type Region } from './region';
 import type { WizardQuestion, WizardStepConfig } from '../types/app';
 
@@ -10,11 +19,14 @@ export interface SiteConfigContextValue {
   questions: WizardQuestion[];
   /** Main page texts changed by the admins for the visitor's region (on top of Global's), per language. */
   texts: TextOverrides;
+  /** The purpose video link for the visitor's region (else Global's), per language. */
+  videoUrls: Partial<Record<Language, string>>;
   /** Everything the admins saved, for every region (the admin page edits this). */
-  stored: { questions: RegionalQuestions; texts: RegionalTextOverrides };
+  stored: { questions: RegionalQuestions; texts: RegionalTextOverrides; videos: RegionalVideoUrls };
   /** Lets the admin page show a save everywhere at once; `null` questions means "no list of its own". */
   setQuestions: (region: Region, questions: WizardQuestion[] | null) => void;
   setTexts: (texts: RegionalTextOverrides) => void;
+  setVideos: (videos: RegionalVideoUrls) => void;
 }
 
 /**
@@ -25,7 +37,7 @@ export interface SiteConfigContextValue {
 export const SITE_CONFIG_STORAGE_KEY = 'safety-plan-site-config';
 
 export function loadCachedSiteConfig(): SiteConfigContextValue['stored'] {
-  const empty = { questions: {}, texts: {} };
+  const empty = { questions: {}, texts: {}, videos: {} };
   if (typeof window === 'undefined') return empty;
   try {
     const raw = JSON.parse(window.localStorage.getItem(SITE_CONFIG_STORAGE_KEY) ?? 'null');
@@ -35,7 +47,7 @@ export function loadCachedSiteConfig(): SiteConfigContextValue['stored'] {
       const list = parseQuestions(raw.questions?.[region]);
       if (list) questions[region] = list;
     }
-    return { questions, texts: parseRegionalTextOverrides(raw.texts) };
+    return { questions, texts: parseRegionalTextOverrides(raw.texts), videos: parseVideoUrls(raw.videos) };
   } catch {
     return empty;
   }
@@ -45,9 +57,11 @@ export function loadCachedSiteConfig(): SiteConfigContextValue['stored'] {
 export const SiteConfigContext = createContext<SiteConfigContextValue>({
   questions: defaultQuestions,
   texts: {},
-  stored: { questions: {}, texts: {} },
+  videoUrls: {},
+  stored: { questions: {}, texts: {}, videos: {} },
   setQuestions: () => {},
   setTexts: () => {},
+  setVideos: () => {},
 });
 
 export function useSiteConfig() {
@@ -59,4 +73,12 @@ export function useWizardSteps(): WizardStepConfig[] {
   const { questions } = useSiteConfig();
   const { language } = useLanguage();
   return useMemo(() => localizeQuestions(questions, language), [questions, language]);
+}
+
+/** How to play the purpose video for the visitor's region and language, or `null` when there is none to show. */
+export function usePurposeVideo(): VideoSource | null {
+  const { videoUrls } = useSiteConfig();
+  const { language } = useLanguage();
+  const url = videoUrls[language];
+  return useMemo(() => parseVideoUrl(url), [url]);
 }

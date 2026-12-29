@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { defaultQuestions } from '../data/defaultConfig';
-import { fetchSiteConfig, questionsForRegion, textsForRegion, type RegionalTextOverrides } from '../lib/siteConfig';
+import {
+  fetchSiteConfig,
+  questionsForRegion,
+  textsForRegion,
+  videoUrlsForRegion,
+  type RegionalTextOverrides,
+  type RegionalVideoUrls,
+} from '../lib/siteConfig';
 import { SiteConfigContext, SITE_CONFIG_STORAGE_KEY, loadCachedSiteConfig } from './siteConfig';
 import { useRegion, type Region } from './region';
 import type { WizardQuestion } from '../types/app';
 
 /**
- * Loads what the admins changed (main page texts and wizard questions, per
- * region) from Firestore once, and shares the version for the visitor's
+ * Loads what the admins changed (main page texts, purpose video and wizard
+ * questions, per region) from Firestore once, and shares the version for the visitor's
  * region with every page. Until it arrives, and if Firestore can't be reached,
  * the last cached version or the defaults are used, so the site always works.
  * Must sit inside RegionProvider.
@@ -43,11 +50,13 @@ export function SiteConfigProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   const setTexts = useCallback((texts: RegionalTextOverrides) => setStored((prev) => ({ ...prev, texts })), []);
+  const setVideos = useCallback((videos: RegionalVideoUrls) => setStored((prev) => ({ ...prev, videos })), []);
 
   const questions = useMemo(() => questionsForRegion(stored.questions, region, defaultQuestions), [stored.questions, region]);
   const texts = useMemo(() => textsForRegion(stored.texts, region), [stored.texts, region]);
+  const videoUrls = useMemo(() => videoUrlsForRegion(stored.videos, region), [stored.videos, region]);
 
   return (
-    <SiteConfigContext.Provider value={{ questions, texts, stored, setQuestions, setTexts }}>{children}</SiteConfigContext.Provider>
+    <SiteConfigContext.Provider value={{ questions, texts, videoUrls, stored, setQuestions, setTexts, setVideos }}>{children}</SiteConfigContext.Provider>
   );
 }

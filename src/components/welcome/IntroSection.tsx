@@ -1,9 +1,12 @@
 import { PillButton } from './PillButton';
-import { ImagePlaceholderIcon } from './icons';
+import { PurposeVideo } from './PurposeVideo';
 import { useWelcomeContent } from '../../data/welcomeContent';
+import { usePurposeVideo } from '../../context/siteConfig';
 
 export function IntroSection() {
-  const { introContent } = useWelcomeContent();
+  const { introContent, purposeVideoLabel } = useWelcomeContent();
+  // The admins set the video on the admin page; without a playable link there is no video area at all.
+  const video = usePurposeVideo();
   // Admins can edit both texts; if the emphasis is no longer part of the heading, show the heading plainly.
   const emphasis = introContent.headingEmphasis;
   const emphasisAt = emphasis ? introContent.heading.indexOf(emphasis) : -1;
@@ -23,9 +26,7 @@ export function IntroSection() {
           <PillButton to={introContent.cta.to} label={introContent.cta.label} variant="script" />
         </div>
 
-        <div className="flex h-[300px] w-full max-w-[1280px] items-center justify-center rounded-[24px] bg-[#d9d9d9] dark:bg-neutral-800 lg:h-[580px]">
-          <ImagePlaceholderIcon className="h-16 w-16 lg:h-24 lg:w-24" />
-        </div>
+        {video && <PurposeVideo video={video} title={purposeVideoLabel} className="max-w-[1280px]" />}
       </div>
     </section>
   );
