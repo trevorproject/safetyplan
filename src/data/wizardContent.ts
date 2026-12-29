@@ -82,7 +82,14 @@ export const buildPlanContent = {
   progressLabel: 'Safety plan progress',
 };
 
-const en = { wizardHeroContent, questionHelpContent, buildPlanContent };
+/** The calm bubble beside the form: it opens The Trevor Project's breathing exercise in a new tab. */
+export const calmBubbleContent = {
+  caption: 'Take a breath',
+  label: 'Take a breath: open a breathing exercise (opens in a new tab)',
+  to: 'https://www.thetrevorproject.org/breathing-exercise/',
+};
+
+const en = { wizardHeroContent, questionHelpContent, buildPlanContent, calmBubbleContent };
 
 const es: typeof en = {
   wizardHeroContent: {
@@ -156,6 +163,11 @@ const es: typeof en = {
     backLabel: 'Atrás',
     restartLabel: 'Reiniciar',
     progressLabel: 'Progreso del plan de seguridad',
+  },
+  calmBubbleContent: {
+    caption: 'Respira',
+    label: 'Respira: abre un ejercicio de respiración (se abre en una pestaña nueva)',
+    to: 'https://www.thetrevorproject.org/breathing-exercise/',
   },
 };
 

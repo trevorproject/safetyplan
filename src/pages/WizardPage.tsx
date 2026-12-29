@@ -6,6 +6,7 @@ import { WizardHero } from '../components/wizard/WizardHero';
 import { QuestionPrompt } from '../components/wizard/QuestionPrompt';
 import { StepProgress } from '../components/wizard/StepProgress';
 import { SectionAnswerField } from '../components/wizard/SectionAnswerField';
+import { CalmBubble } from '../components/wizard/CalmBubble';
 import { SpeakableSection } from '../components/accessibility/SpeakableSection';
 import { answersFor, emptyPlan, localizePlan, writtenAnswers } from '../data/defaultConfig';
 import { useWizardContent } from '../data/wizardContent';
@@ -27,7 +28,7 @@ export function WizardPage() {
   const [plan, setPlan] = useState<SafetyPlanData>(() => localizePlan(loadPlan() ?? emptyPlan(), language, questions));
   const [planLanguage, setPlanLanguage] = useState(language);
   const [consent, setConsent] = useState(false);
-  const { buildPlanContent } = useWizardContent();
+  const { buildPlanContent, calmBubbleContent } = useWizardContent();
 
   // The questions can change while the page is open (the admins' version
   // arrives from Firestore), so the saved section is kept within range.
@@ -134,8 +135,14 @@ export function WizardPage() {
       <section
         ref={buildPlanRef}
         id={BUILD_PLAN_SECTION_ID}
-        className="flex scroll-mt-4 flex-col items-center gap-16 bg-white px-6 py-16 dark:bg-black lg:px-16 lg:py-24"
+        className="relative flex scroll-mt-4 flex-col items-center gap-16 overflow-hidden bg-white px-6 py-16 dark:bg-black lg:px-16 lg:py-24"
       >
+        {/* Links to a breathing exercise; sits in the empty margin beside the form on wide screens, never over it. */}
+        <CalmBubble
+          caption={calmBubbleContent.caption}
+          className="absolute top-[55%] left-[3%] hidden flex-col items-center gap-3 px-3 py-2 lg:flex xl:left-[8%]"
+          bubbleClassName="size-28 xl:size-36"
+        />
         <div className="flex w-full max-w-[1280px] flex-col items-center gap-16">
           <div className="flex w-full max-w-[768px] flex-col items-center gap-4 text-center">
             <h2 ref={buildPlanHeadingRef} tabIndex={-1} className="outline-none text-3xl font-medium leading-[120%] tracking-[0.01em] text-black dark:text-white sm:text-4xl lg:text-[52px]">
@@ -214,6 +221,13 @@ export function WizardPage() {
                 {isLastStep ? buildPlanContent.submitLabel : buildPlanContent.continueLabel}
               </button>
             </div>
+
+            {/* Phones and tablets: the bubble has no room beside the form, so it waits under it. */}
+            <CalmBubble
+              caption={calmBubbleContent.caption}
+              className="mt-4 flex flex-col items-center gap-3 self-center px-3 py-2 lg:hidden"
+              bubbleClassName="size-20"
+            />
           </div>
           </SpeakableSection>
         </div>

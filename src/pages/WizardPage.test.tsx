@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { WizardPage } from './WizardPage';
-import { buildPlanContent } from '../data/wizardContent';
+import { buildPlanContent, calmBubbleContent } from '../data/wizardContent';
 import { defaultConfig, writtenAnswers } from '../data/defaultConfig';
 import { loadPlan, loadStep, saveStep } from '../lib/storage';
 import {
@@ -35,6 +35,29 @@ describe('WizardPage responsiveness', () => {
     expect(classes.has('flex-col')).toBe(true);
     expect(classes.has('sm:flex-row')).toBe(true);
     expectAdaptsAt(container, ['sm', 'lg']);
+  });
+
+  it('shows the breathing bubble beside the form on wide screens, and under it on phones and tablets, both with a caption', () => {
+    renderResponsive(<WizardPage />, BREAKPOINTS.lg);
+    // jsdom applies no CSS, so both are in the DOM; the classes decide which one each screen shows.
+    const [beside, below] = screen.getAllByTestId('calm-bubble');
+    const form = document.getElementById('build-plan')!;
+
+    expect(form).toContainElement(beside);
+    expect(beside.className).toMatch(/\bhidden\b/);
+    expect(beside.className).toMatch(/lg:flex/);
+
+    // The mobile bubble comes after the Back / Continue buttons, at the bottom of the wizard.
+    const continueButton = screen.getByRole('button', { name: buildPlanContent.continueLabel });
+    expect(continueButton.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(form).toContainElement(below);
+    expect(below.className).toMatch(/lg:hidden/);
+
+    for (const bubble of [beside, below]) {
+      expect(bubble).toHaveAttribute('href', 'https://www.thetrevorproject.org/breathing-exercise/');
+      expect(bubble).toHaveAttribute('target', '_blank');
+      expect(bubble).toHaveTextContent(calmBubbleContent.caption);
+    }
   });
 
   it('keeps the wizard card padded and overflow-safe on the narrowest phone', () => {
