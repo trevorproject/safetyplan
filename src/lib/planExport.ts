@@ -16,6 +16,14 @@ export interface PlanSection {
 
 export type DownloadFormat = 'pdf' | 'txt';
 
+/** A short explanation of each question, keyed by question id: the text of the wizard's info tooltip. */
+export type QuestionHints = Record<string, string>;
+
+/** Turns the wizard's per-question help into hints for the PDF, skipping any that are blank. */
+export function questionHintsFor(steps: { stepId: string; text: string }[]): QuestionHints {
+  return Object.fromEntries(steps.filter(({ text }) => text.trim()).map(({ stepId, text }) => [stepId, text.trim()]));
+}
+
 /**
  * One section per wizard question, in the wizard's order. In a list section
  * what the user wrote comes first, then the suggestions they picked; empty
@@ -78,11 +86,12 @@ export async function downloadPlan(
   content: CompletedPlanContent,
   language: string,
   steps: WizardStepConfig[],
+  hints: QuestionHints = {},
 ) {
   const { fileName } = content.finishedPlanContent.download;
   if (format === 'pdf') {
     const { buildPlanPdf } = await import('./planPdf');
-    saveFile(await buildPlanPdf(plan, content, language, steps), `${fileName}.pdf`);
+    saveFile(await buildPlanPdf(plan, content, language, steps, hints), `${fileName}.pdf`);
   } else {
     saveFile(buildPlanTextFile(plan, content, steps), `${fileName}.txt`);
   }

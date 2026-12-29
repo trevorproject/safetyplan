@@ -7,6 +7,7 @@ import { completedPlanHeroContent, finishedPlanContent, reminderCardContent } fr
 import { loadPlan, loadStep, savePlan, saveStep } from '../lib/storage';
 import * as planExport from '../lib/planExport';
 import { defaultConfig } from '../data/defaultConfig';
+import { questionHelpContent } from '../data/wizardContent';
 import type { SafetyPlanData } from '../types/app';
 import {
   atEachBreakpoint,
@@ -107,7 +108,7 @@ describe('CompletedPlanPage report', () => {
     });
     renderResponsive(<CompletedPlanPage />, BREAKPOINTS.md);
 
-    const warningSigns = screen.getByRole('heading', { name: 'Warning Signs' }).nextElementSibling as HTMLElement;
+    const warningSigns = screen.getByRole('heading', { name: 'Warning Signs' }).parentElement!.nextElementSibling as HTMLElement;
     expect(within(warningSigns).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'I stop answering messages',
       'I sleep all day',
@@ -128,6 +129,18 @@ describe('CompletedPlanPage report', () => {
     expect(within(card).getByRole('heading', { name: 'Warning Signs' })).toBeInTheDocument();
     expect(within(card).getByText('Thank you')).toBeInTheDocument();
     expect(within(card).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('explains each question under its heading with the same text as its wizard tooltip', () => {
+    savePlan({ answers: { 'warning-signs': [''], coping: ['Reading'] }, selected: { 'warning-signs': ['Crying'] }, texts: {} });
+    renderResponsive(<CompletedPlanPage />, BREAKPOINTS.md);
+
+    const [warningSignsHelp, copingHelp, supportsHelp] = questionHelpContent.steps;
+    const heading = screen.getByRole('heading', { name: 'Warning Signs' });
+    expect(heading.nextElementSibling).toHaveTextContent(warningSignsHelp.text);
+    expect(screen.getByText(copingHelp.text)).toBeInTheDocument();
+    // Questions left blank stay out of the plan, explanation included.
+    expect(screen.queryByText(supportsHelp.text)).not.toBeInTheDocument();
   });
 
   it('leaves the card out when there is nothing in the plan yet', () => {
@@ -212,7 +225,12 @@ describe('CompletedPlanPage download', () => {
     const user = await openFormats();
 
     await user.click(screen.getByRole('button', { name: download.formats.txt }));
-    expect(downloadPlan).toHaveBeenCalledWith('txt', savedPlan, expect.objectContaining({ finishedPlanContent }), 'en', defaultConfig.en.wizardSteps);
+    expect(downloadPlan).toHaveBeenCalledWith('txt', savedPlan, expect.objectContaining({ finishedPlanContent }), 'en', defaultConfig.en.wizardSteps, {
+      'warning-signs': questionHelpContent.steps[0].text,
+      coping: questionHelpContent.steps[1].text,
+      supports: questionHelpContent.steps[2].text,
+      environment: questionHelpContent.steps[3].text,
+    });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -226,7 +244,7 @@ describe('CompletedPlanPage download', () => {
 
     downloadPlan.mockResolvedValueOnce();
     await user.click(within(alert).getByRole('button', { name: download.retryLabel }));
-    expect(downloadPlan).toHaveBeenLastCalledWith('pdf', savedPlan, expect.anything(), 'en', defaultConfig.en.wizardSteps);
+    expect(downloadPlan).toHaveBeenLastCalledWith('pdf', savedPlan, expect.anything(), 'en', defaultConfig.en.wizardSteps, expect.any(Object));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 

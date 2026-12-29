@@ -4,7 +4,26 @@ import { resolve } from 'node:path';
 import { buildPlanPdf } from './planPdf';
 import { completedPlanHeroContent, finishedPlanContent, reminderCardContent } from '../data/completedPlanContent';
 import { defaultConfig } from '../data/defaultConfig';
+import { questionHelpContent } from '../data/wizardContent';
+import { questionHintsFor } from './planExport';
 import type { SafetyPlanData } from '../types/app';
+
+// Records every string drawn on the page, so tests can check what the PDF says.
+const drawn = vi.hoisted(() => [] as string[]);
+vi.mock('jspdf', async (importOriginal) => {
+  const original = await importOriginal<typeof import('jspdf')>();
+  class RecordingPdf extends original.jsPDF {
+    constructor(...args: ConstructorParameters<typeof original.jsPDF>) {
+      super(...args);
+      const text = this.text.bind(this);
+      this.text = ((value: string | string[], ...rest: unknown[]) => {
+        drawn.push(...([] as string[]).concat(value));
+        return (text as (...all: unknown[]) => unknown)(value, ...rest);
+      }) as typeof this.text;
+    }
+  }
+  return { ...original, jsPDF: RecordingPdf };
+});
 
 const content = { completedPlanHeroContent, reminderCardContent, finishedPlanContent };
 const steps = defaultConfig.en.wizardSteps;
@@ -22,6 +41,7 @@ const plan: SafetyPlanData = {
 
 // jsdom can't fetch the Vite asset URLs, so serve the font files from disk.
 beforeEach(() => {
+  drawn.length = 0;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
@@ -63,6 +83,21 @@ describe('buildPlanPdf', () => {
     expect(source).toContain(`/Title (${finishedPlanContent.shareSubject})`);
     expect(source).not.toMatch(/\/(Author|Subject|Keywords) \(/);
     expect(source).toMatch(/\/CreationDate \(D:\d{8}000000\+00'00'\)/);
+  });
+
+  it('explains each answered question with the same text as its wizard tooltip', async () => {
+    const hints = questionHintsFor(questionHelpContent.steps);
+    await buildPlanPdf(plan, content, 'en', steps, hints);
+    const page = drawn.join(' ');
+    expect(page).toContain(hints['warning-signs']);
+    expect(page).toContain(hints.coping);
+    // Questions the user left blank stay out of the plan, hint included.
+    expect(page).not.toContain(hints.supports);
+  });
+
+  it('leaves the hints out when none are given', async () => {
+    await buildPlanPdf(plan, content, 'en', steps);
+    for (const { text } of questionHelpContent.steps) expect(drawn.join(' ')).not.toContain(text);
   });
 
   it('flows a long plan onto more pages instead of cutting it off', async () => {

@@ -13,7 +13,8 @@ import { useCompletedPlanContent } from '../data/completedPlanContent';
 import { localizePlan } from '../data/defaultConfig';
 import { useLanguage } from '../context/language';
 import { useSiteConfig, useWizardSteps } from '../context/siteConfig';
-import { buildPlanText, downloadPlan, planSectionsFor, type DownloadFormat } from '../lib/planExport';
+import { buildPlanText, downloadPlan, planSectionsFor, questionHintsFor, type DownloadFormat } from '../lib/planExport';
+import { useWizardContent } from '../data/wizardContent';
 
 type DownloadState = { status: 'idle' } | { status: 'pending' | 'error'; format: DownloadFormat };
 
@@ -29,6 +30,9 @@ export function CompletedPlanPage() {
   const steps = useWizardSteps();
   const plan = storedPlan && localizePlan(storedPlan, language, questions);
   const content = useCompletedPlanContent();
+  const { questionHelpContent } = useWizardContent();
+  // The same explanation as each question's info tooltip in the wizard, shown under its heading here and in the PDF.
+  const hints = questionHintsFor(questionHelpContent.steps);
   const { completedPlanHeroContent, reminderCardContent, finishedPlanContent } = content;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const planTitleId = useId();
@@ -50,6 +54,13 @@ export function CompletedPlanPage() {
 
   const handlePrint = () => window.print();
 
+  const sectionHeader = (id: string, label: string) => (
+    <div className="flex flex-col gap-1 break-after-avoid">
+      <h3 className="text-lg font-medium text-black dark:text-white">{label}</h3>
+      {hints[id] && <p className="text-sm leading-[150%] text-black/60 dark:text-white/60 print:text-[#6b6b6b]">{hints[id]}</p>}
+    </div>
+  );
+
   // Erasing the plan can't be undone, so ask first; then reopen the wizard at the first section.
   const handleNewPlan = () => {
     if (!window.confirm(finishedPlanContent.newPlanConfirm)) return;
@@ -62,7 +73,7 @@ export function CompletedPlanPage() {
     if (!plan) return;
     setDownload({ status: 'pending', format });
     try {
-      await downloadPlan(format, plan, content, language, steps);
+      await downloadPlan(format, plan, content, language, steps, hints);
       setDownload({ status: 'idle' });
       setFormatsOpen(false);
     } catch {
@@ -136,7 +147,7 @@ export function CompletedPlanPage() {
                   {planSections.map(({ id, label, type, items }) =>
                     type === 'list' ? (
                       <div key={id} className="flex flex-col gap-2 py-5 first:pt-0 last:pb-0">
-                        <h3 className="text-lg font-medium text-black break-after-avoid dark:text-white">{label}</h3>
+                        {sectionHeader(id, label)}
                         <ul className="list-disc space-y-1 pl-5 text-base text-black marker:text-brand-purple dark:text-white/80 dark:marker:text-brand-purple-light print:marker:text-[#6b6b6b]">
                           {items.map((item, index) => (
                             <li key={`${index}-${item}`} className="break-words break-inside-avoid">
@@ -147,7 +158,7 @@ export function CompletedPlanPage() {
                       </div>
                     ) : (
                       <div key={id} className="flex flex-col gap-2 py-5 first:pt-0 last:pb-0">
-                        <h3 className="text-lg font-medium text-black break-after-avoid dark:text-white">{label}</h3>
+                        {sectionHeader(id, label)}
                         <p className="whitespace-pre-line break-words text-base leading-[160%] text-black dark:text-white/80">{items[0]}</p>
                       </div>
                     ),
